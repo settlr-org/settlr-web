@@ -17,6 +17,7 @@ import {
   Panel,
 } from "../../../components/UI";
 import { PeriodSelector } from "../../../components/wallet/PeriodSelector";
+import { ScaledAmount } from "../../../components/wallet/WalletSummary";
 import { LedgerTable } from "../../../components/wallet/LedgerTable";
 import { TransactionEditor } from "../../../components/wallet/TransactionEditor";
 import { CategoryDonut } from "../../../components/wallet/reports/CategoryDonut";
@@ -359,26 +360,27 @@ function ReportsView() {
               <section className="report-summary" aria-label="Totals">
                 <article className="wallet-stat">
                   <span>Income</span>
-                  <strong className="amount-in">
-                    {formatMoney(report.income, currency, {
+                  <ScaledAmount
+                    className="amount-in"
+                    text={formatMoney(report.income, currency, {
                       sign: "+",
                       hidden: refs.settings.hide_income,
                     })}
-                  </strong>
+                  />
                 </article>
                 <article className="wallet-stat">
                   <span>Spent</span>
-                  <strong className="amount-out">
-                    {money(report.expense, "-")}
-                  </strong>
+                  <ScaledAmount
+                    className="amount-out"
+                    text={money(report.expense, "-")}
+                  />
                 </article>
                 <article className="wallet-stat">
                   <span>Net</span>
-                  <strong
+                  <ScaledAmount
                     className={report.net < 0 ? "is-negative" : "amount-in"}
-                  >
-                    {money(report.net, "auto")}
-                  </strong>
+                    text={money(report.net, "auto")}
+                  />
                 </article>
                 {!report.treat_transfers_as_flow &&
                   (report.transfers_in > 0 || report.transfers_out > 0) && (

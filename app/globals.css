@@ -922,6 +922,22 @@ p {
     display: none;
   }
 }
+/* Between 361px and 430px the seven labels fit only at 11px with a slightly
+   narrower add button; "Settings" and "Activity" clipped at 12px on a 390px
+   phone. */
+@media (max-width: 430px) {
+  .mobile-nav {
+    left: 8px;
+    right: 8px;
+    padding: 4px 2px;
+    /* prettier-ignore */
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 56px repeat(3, minmax(0, 1fr));
+  }
+  .mobile-nav .nav-item {
+    font-size: 11px;
+    letter-spacing: -0.03em;
+  }
+}
 /* Seven items do not fit at 12px below ~360px: keep the icon for all of them
    and the label for the current page only (names stay available to AT). */
 @media (max-width: 360px) {
@@ -2723,6 +2739,13 @@ legend {
   .group-summary strong {
     font-size: 22px;
   }
+}
+/* Two 22px figures side by side need ~360px; below that they stack. */
+@media (max-width: 460px) {
+  .group-summary {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
   .tabs {
     overflow: auto;
   }
@@ -3108,8 +3131,10 @@ a.account-row:hover {
 .account-name strong {
   font-size: 13px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .account-name small {
   font-size: 12px;
@@ -3254,12 +3279,12 @@ a.account-row:hover {
 .ledger-account,
 .ledger-category {
   color: var(--muted);
+}
+.ledger-date {
   white-space: nowrap;
 }
 .ledger-account {
   max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .ledger-title {
   font-weight: 700;
@@ -3333,6 +3358,9 @@ a.account-row:hover {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+  /* The share note wraps under the figure instead of widening the column. */
+  max-width: 160px;
+  margin-left: auto;
 }
 .txn-editor {
   display: grid;
@@ -4565,6 +4593,13 @@ button.result-line {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 12px;
   margin-bottom: 16px;
+}
+.report-summary .wallet-stat > strong {
+  font-size: calc(clamp(17px, 1.7vw, 21px) * var(--amount-k, 1));
+  white-space: nowrap;
+}
+.report-summary .report-transfers {
+  white-space: normal;
 }
 .report-missing {
   margin-bottom: 16px;
