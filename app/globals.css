@@ -4879,3 +4879,17 @@ button.result-line {
     min-height: 44px;
   }
 }
+
+/* Phone search bar: the rule sits after the shared flex: 1 so it wins. */
+@media (max-width: 480px) {
+  /* The placeholder needs the whole row on a phone; the button drops below. */
+  .global-search > svg {
+    display: none;
+  }
+  .global-search input {
+    flex-basis: 100%;
+  }
+  .global-search .button {
+    flex: 1;
+  }
+}
