@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightOutlined,
-  DollarOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
   PlusOutlined,
   SwapOutlined,
   TeamOutlined,
-  UnorderedListOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
 import { AppShell } from "../../components/AppShell";
@@ -24,6 +24,7 @@ import {
 import { apiFetch, readApiCache } from "../../lib/api";
 import {
   buildLedgerQuery,
+  formatMoney,
   LedgerEntry,
   Overview as WalletOverview,
   Page,
@@ -34,7 +35,6 @@ import {
   categoryMap,
   useWalletRefs,
 } from "../../components/wallet/data";
-import { WalletSummary } from "../../components/wallet/WalletSummary";
 import { LedgerTable } from "../../components/wallet/LedgerTable";
 import { TransactionEditor } from "../../components/wallet/TransactionEditor";
 import { PlannedPanel } from "../../components/wallet/PlannedPanel";
@@ -47,11 +47,8 @@ import {
   Balance,
   Category,
   Debt,
-  Event,
-  Friend,
   Group,
   Member,
-  labelize,
   money,
   initials,
   todayISO,
@@ -59,7 +56,6 @@ import {
 import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 import { plural } from "../../lib/format";
 import { readShowAdjustments } from "../../lib/prefs";
-import { formatDate } from "../../lib/dates";
 /** Values carried over from the wallet editor's "Split with a group". */
 type ExpensePrefill = {
   amount?: string;
@@ -76,21 +72,10 @@ export default function Overview() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const cachedBalance = readApiCache<Balance>("/api/v1/me/balances");
-  const cachedEvents = readApiCache<{ data: Event[] }>(
-    "/api/v1/activity?limit=6",
-  );
-  const cachedFriends = readApiCache<{ data: Friend[] }>("/api/v1/friends");
   const cachedGroups = readApiCache<{ data: Group[] }>("/api/v1/groups");
-  const warm = Boolean(
-    cachedBalance && cachedEvents && cachedFriends && cachedGroups,
-  );
+  const warm = Boolean(cachedBalance && cachedGroups);
   const [balance, setBalance] = useState<Balance | undefined>(cachedBalance);
-  const [events, setEvents] = useState<Event[]>(cachedEvents?.data ?? []);
-  const [friends, setFriends] = useState<Friend[]>(cachedFriends?.data ?? []);
   const [groups, setGroups] = useState<Group[]>(cachedGroups?.data ?? []);
-  const [friendBalances, setFriendBalances] = useState<
-    Record<string, { amount: number; currency: string } | null>
-  >({});
   const [loading, setLoading] = useState(!warm);
   const [error, setError] = useState("");
   const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
@@ -138,38 +123,18 @@ export default function Overview() {
     setError("");
     try {
       setLoadFailure(null);
-      const [b, a, f, g] = await Promise.all([
+      const [b, g] = await Promise.all([
         apiFetch<Balance>("/api/v1/me/balances"),
-        apiFetch<{ data: Event[] }>("/api/v1/activity?limit=6"),
-        apiFetch<{ data: Friend[] }>("/api/v1/friends"),
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
       ]);
       setBalance(b);
-      setEvents(a.data);
-      setFriends(f.data);
       setGroups(g.data);
-      if (user?.id) {
-        const entries = await Promise.all(
-          f.data.map(async (friend) => {
-            try {
-              const position = await apiFetch<{
-                amount: number;
-                currency: string;
-              }>(`/api/v1/friends/${friend.user_id}/balance`);
-              return [friend.user_id, position] as const;
-            } catch {
-              return [friend.user_id, null] as const;
-            }
-          }),
-        );
-        setFriendBalances(Object.fromEntries(entries));
-      }
     } catch (x) {
       setLoadFailure(toLoadFailure(x, "Unable to load Home."));
     } finally {
       setLoading(false);
     }
-  }, [user?.id, warm]);
+  }, [warm]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -222,47 +187,6 @@ export default function Overview() {
               </Link>
             </section>
           )}
-          {walletRefs && (
-            <div className="overview-wallet">
-              <div className="overview-wallet-head">
-                <p className="eyebrow">THIS MONTH IN YOUR WALLET</p>
-                <Link className="text-button" href="/wallet">
-                  Open wallet <ArrowRightOutlined />
-                </Link>
-              </div>
-              <WalletSummary
-                overview={walletOverview}
-                settings={walletRefs.settings}
-                accountCount={
-                  walletRefs.accounts.filter(
-                    (a) => !a.archived && a.include_in_balance,
-                  ).length
-                }
-                onToggleHidden={() =>
-                  void updateSettings({
-                    hide_balance: !walletRefs.settings.hide_balance,
-                  })
-                }
-              />
-              {walletOverview && (
-                <PlannedPanel
-                  hideWhenEmpty
-                  announce
-                  upcoming={walletOverview.upcoming}
-                  overdue={walletOverview.overdue}
-                  periodEnd={new Date(walletOverview.to)}
-                  accounts={walletRefs.accounts}
-                  categories={walletRefs.categories}
-                  tags={walletRefs.tags}
-                  baseCurrency={walletOverview.currency}
-                  onChanged={() => {
-                    void reloadWallet();
-                    setWalletKey((k) => k + 1);
-                  }}
-                />
-              )}
-            </div>
-          )}
           <section className="summary-grid">
             <article className="balance-card">
               <div className="card-title">
@@ -304,26 +228,121 @@ export default function Overview() {
                   </b>
                 </div>
               </div>
+              <div className="balance-actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => setSettleOpen(true)}
+                >
+                  <SwapOutlined /> Settle up
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => setGroupOpen(true)}
+                >
+                  <TeamOutlined /> New group
+                </button>
+              </div>
             </article>
-            <article className="quick-card">
-              <p className="eyebrow">QUICK ACTIONS</p>
-              <button type="button" onClick={() => setAddExpense(true)}>
-                <PlusOutlined />
-                <b>Add transaction</b>
-                <span>Personal or shared</span>
-              </button>
-              <button type="button" onClick={() => setSettleOpen(true)}>
-                <SwapOutlined />
-                <b>Settle up</b>
-                <span>Record a payment</span>
-              </button>
-              <button type="button" onClick={() => setGroupOpen(true)}>
-                <TeamOutlined />
-                <b>New group</b>
-                <span>Start a shared ledger</span>
-              </button>
-            </article>
+            {walletRefs && (
+              <article className="wallet-card" aria-label="Your wallet">
+                <div className="wallet-card-head">
+                  <p className="eyebrow">
+                    YOUR WALLET ·{" "}
+                    {plural(
+                      walletRefs.accounts.filter(
+                        (a) => !a.archived && a.include_in_balance,
+                      ).length,
+                      "account",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="ghost-icon"
+                    aria-pressed={walletRefs.settings.hide_balance}
+                    aria-label={
+                      walletRefs.settings.hide_balance
+                        ? "Show balance"
+                        : "Hide balance"
+                    }
+                    onClick={() =>
+                      void updateSettings({
+                        hide_balance: !walletRefs.settings.hide_balance,
+                      })
+                    }
+                  >
+                    {walletRefs.settings.hide_balance ? (
+                      <EyeInvisibleOutlined />
+                    ) : (
+                      <EyeOutlined />
+                    )}
+                  </button>
+                </div>
+                <strong
+                  className={
+                    !walletRefs.settings.hide_balance &&
+                    (walletOverview?.balance ?? 0) < 0
+                      ? "is-negative"
+                      : ""
+                  }
+                >
+                  {walletOverview
+                    ? formatMoney(
+                        walletOverview.balance,
+                        walletOverview.currency,
+                        { hidden: walletRefs.settings.hide_balance },
+                      )
+                    : "…"}
+                </strong>
+                <dl>
+                  <dt>Spent this month</dt>
+                  <dd className="amount-out">
+                    {walletOverview
+                      ? formatMoney(
+                          walletOverview.expense,
+                          walletOverview.currency,
+                          { sign: "-" },
+                        )
+                      : "…"}
+                  </dd>
+                  <dt>Income</dt>
+                  <dd className="amount-in">
+                    {walletOverview
+                      ? formatMoney(
+                          walletOverview.income,
+                          walletOverview.currency,
+                          {
+                            sign: "+",
+                            hidden: walletRefs.settings.hide_income,
+                          },
+                        )
+                      : "…"}
+                  </dd>
+                </dl>
+                <Link className="text-button" href="/wallet">
+                  Open wallet <ArrowRightOutlined />
+                </Link>
+              </article>
+            )}
           </section>
+          {walletRefs && walletOverview && (
+            <PlannedPanel
+              hideWhenEmpty
+              announce
+              upcoming={walletOverview.upcoming}
+              overdue={walletOverview.overdue}
+              periodEnd={new Date(walletOverview.to)}
+              accounts={walletRefs.accounts}
+              categories={walletRefs.categories}
+              tags={walletRefs.tags}
+              baseCurrency={walletOverview.currency}
+              onChanged={() => {
+                void reloadWallet();
+                setWalletKey((k) => k + 1);
+              }}
+            />
+          )}
           {walletRefs && (
             <Panel className="history-panel overview-history">
               <PanelTitle
@@ -351,107 +370,6 @@ export default function Overview() {
               )}
             </Panel>
           )}
-          <section className="dashboard-grid">
-            <Panel>
-              <PanelTitle
-                title="Recent activity"
-                meta="The latest changes across your groups"
-                action={
-                  <Link className="text-button" href="/activity">
-                    View all <ArrowRightOutlined />
-                  </Link>
-                }
-              />
-              {events.map((e) => (
-                <div className="event-row" key={e.id}>
-                  <span className="event-icon">
-                    <DollarOutlined />
-                  </span>
-                  <div>
-                    <strong>
-                      {typeof e.payload?.description === "string"
-                        ? e.payload.description
-                        : labelize(e.type)}
-                    </strong>
-                    <small>
-                      {typeof e.payload?.description === "string"
-                        ? labelize(e.type)
-                        : typeof e.payload?.amount === "number"
-                          ? money(
-                              e.payload.amount,
-                              typeof e.payload?.currency === "string"
-                                ? e.payload.currency
-                                : undefined,
-                            )
-                          : ""}
-                    </small>
-                  </div>
-                  <time>{formatDate(e.created_at)}</time>
-                </div>
-              ))}
-              {!events.length && (
-                <Empty
-                  icon={<UnorderedListOutlined />}
-                  text="Add an expense or create a group to begin your history."
-                />
-              )}
-            </Panel>
-            <Panel>
-              <PanelTitle
-                title="Friends"
-                meta={`${friends.length} connected`}
-                action={
-                  <Link className="text-button" href="/friends">
-                    Manage
-                  </Link>
-                }
-              />
-              {friends.slice(0, 5).map((f) =>
-                (() => {
-                  const position = friendBalances[f.user_id];
-                  const amount = position?.amount;
-                  const balanceLabel =
-                    amount === undefined
-                      ? "Balance unavailable"
-                      : amount > 0
-                        ? `Owed ${money(amount, position?.currency)}`
-                        : amount < 0
-                          ? `You owe ${money(Math.abs(amount), position?.currency)}`
-                          : "Settled up";
-                  return (
-                    <Link
-                      href={`/friends?user=${f.user_id}`}
-                      className="person-row"
-                      key={f.user_id}
-                    >
-                      <span className="avatar soft">{initials(f.name)}</span>
-                      <div>
-                        <strong>{f.name}</strong>
-                        <small
-                          className={
-                            amount === undefined
-                              ? "muted"
-                              : amount < 0
-                                ? "negative"
-                                : "positive"
-                          }
-                        >
-                          {balanceLabel}
-                        </small>
-                      </div>
-                      <ArrowRightOutlined />
-                    </Link>
-                  );
-                })(),
-              )}
-              {!friends.length && (
-                <Empty
-                  icon={<TeamOutlined />}
-                  text="Find friends to create a direct shared ledger."
-                />
-              )}
-            </Panel>
-          </section>
           <Panel className="group-strip">
             <PanelTitle
               title="Active groups"

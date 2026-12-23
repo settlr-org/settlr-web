@@ -712,15 +712,16 @@ describe("expense split matrix — app/overview/page.tsx:356", () => {
 
 // ---------- Quick Actions 3 + invite flows ----------
 describe("quick actions & invite flows — app/overview/page.tsx:148 app/invite/[token]/page.tsx:33", () => {
-  it("quick-card has exactly 3 buttons Add expense / Settle up / New group (app/overview/page.tsx:150-164)", () => {
-    const start = overview.indexOf('className="quick-card"');
-    const end = overview.indexOf("</article>", start);
-    const quickSection = overview.slice(start, end !== -1 ? end : start + 2000);
-    const buttonCount = (quickSection.match(/<button/g) || []).length;
-    expect(buttonCount).toBe(3);
+  it("balance card carries Settle up and New group; the wallet card replaces the quick-actions panel", () => {
+    const start = overview.indexOf('className="balance-actions"');
+    const end = overview.indexOf("</div>", start);
+    const actions = overview.slice(start, end !== -1 ? end : start + 2000);
+    expect((actions.match(/<button/g) || []).length).toBe(2);
+    expect(actions).toContain("Settle up");
+    expect(actions).toContain("New group");
+    expect(overview).not.toContain('className="quick-card"');
+    expect(overview).toContain('className="wallet-card"');
     expect(overview).toContain("Add expense");
-    expect(overview).toContain("Settle up");
-    expect(overview).toContain("New group");
   });
 
   it("invite flow tries group invite then friend fallback 404 (app/invite/[token]/page.tsx:26-39)", () => {
