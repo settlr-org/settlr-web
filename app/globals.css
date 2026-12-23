@@ -5016,3 +5016,25 @@ button.result-line {
   margin-top: 18px;
   position: relative;
 }
+
+/* Dark mode: the brand teal reads as neon at display sizes on a dark canvas,
+   so hero amounts and the logo wordmark lean towards ink; interactive teal
+   (buttons, links) keeps the full token. */
+:root[data-theme="dark"] .balance-card > strong,
+:root[data-theme="dark"] .wallet-card > strong {
+  color: color-mix(in srgb, var(--brand) 55%, var(--ink));
+}
+:root[data-theme="dark"] .balance-card:after {
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+:root[data-theme="dark"] .balance-card,
+:root[data-theme="dark"] .wallet-card,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .account-card {
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent) inset,
+    var(--shadow);
+}
+:root[data-theme="dark"] .button.primary {
+  color: var(--on-brand);
+}
