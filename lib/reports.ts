@@ -316,8 +316,10 @@ export type Slice = {
   amount: number;
   count: number;
   percent: number;
-  /** 0-based chart colour slot (chart1..chart8). */
+  /** 0-based chart colour slot (chart1..chart8), used when the category has no colour. */
   slot: number;
+  /** The category's own stored colour, so charts match the ledger dots. */
+  color?: string;
   /** Category ids behind the slice ("none" = uncategorised). */
   ids: string[];
   other: boolean;
@@ -353,6 +355,7 @@ export function groupSlices(rows: CategoryRow[], keep = 7): Slice[] {
     count: r.count,
     percent: r.percent,
     slot,
+    color: r.color || undefined,
     ids: [r.category_id ?? "none"],
     other: false,
   });

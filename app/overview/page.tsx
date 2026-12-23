@@ -373,7 +373,18 @@ export default function Overview() {
                         ? e.payload.description
                         : labelize(e.type)}
                     </strong>
-                    <small>{labelize(e.type)}</small>
+                    <small>
+                      {typeof e.payload?.description === "string"
+                        ? labelize(e.type)
+                        : typeof e.payload?.amount === "number"
+                          ? money(
+                              e.payload.amount,
+                              typeof e.payload?.currency === "string"
+                                ? e.payload.currency
+                                : undefined,
+                            )
+                          : ""}
+                    </small>
                   </div>
                   <time>{formatDate(e.created_at)}</time>
                 </div>

@@ -286,7 +286,9 @@ export default function ManageGroup() {
                   disabled={!admin}
                 >
                   {["HOME", "TRIP", "COUPLE", "EVENT", "OTHER"].map((x) => (
-                    <option key={x}>{x}</option>
+                    <option key={x} value={x}>
+                      {labelize(x)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -379,8 +381,8 @@ export default function ManageGroup() {
                       )
                     }
                   >
-                    <option>MEMBER</option>
-                    <option>ADMIN</option>
+                    <option value="MEMBER">Member</option>
+                    <option value="ADMIN">Admin</option>
                   </select>
                   <button
                     className="row-action"

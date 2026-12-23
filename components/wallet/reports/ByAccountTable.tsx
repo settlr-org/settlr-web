@@ -27,8 +27,13 @@ export function ByAccountTable({
   const money = (n: number, c: string) =>
     formatMoney(n, c, { sign: "auto", hidden });
   return (
-    <details className="report-card by-account">
-      <summary>By account</summary>
+    <details className="report-card by-account" open>
+      <summary>
+        By account{" "}
+        <small>
+          {rows.length} {rows.length === 1 ? "account" : "accounts"}
+        </small>
+      </summary>
       <div className="ledger-wrap">
         <table className="ledger-table">
           <caption className="sr-only">Totals per account</caption>
