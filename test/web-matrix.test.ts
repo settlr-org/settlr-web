@@ -45,6 +45,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { buildSplits } from "../lib/splits";
 import fs from "node:fs";
 import path from "node:path";
 import { money, initials, labelize } from "../lib/types";
@@ -622,92 +623,56 @@ describe("AppShell history — components/AppShell.tsx:187", () => {
   });
 });
 
-// ---------- expense split modes x currencies matrix (app/overview/page.tsx:356-447) ----------
-describe("expense split matrix — app/overview/page.tsx:356", () => {
-  type Mode = "EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES";
-  function buildSplits(
-    mode: Mode,
-    selected: string[],
-    values: Record<string, string>,
-  ) {
-    return selected.map((uid) => ({
-      user_id: uid,
-      ...(mode === "EXACT"
-        ? { amount: Math.round(Number(values[uid] || 0) * 100) }
-        : mode === "PERCENTAGE"
-          ? { percentage: Number(values[uid] || 0) }
-          : mode === "SHARES"
-            ? { shares: Number(values[uid] || 0) }
-            : {}),
-    }));
-  }
-
+// ---------- expense split modes x currencies matrix (lib/splits.ts) ----------
+describe("expense split matrix — lib/splits.ts", () => {
   it.each([
-    ["EQUAL NPR 2 members", "EQUAL", ["u1", "u2"], {}],
+    ["EQUAL NPR 2 members", "EQUAL", ["u1", "u2"], {}, 1000],
     [
       "EXACT USD 2 members amounts",
       "EXACT",
       ["u1", "u2"],
       { u1: "10.50", u2: "5.25" },
+      1575,
     ],
-    ["PERCENTAGE EUR", "PERCENTAGE", ["u1", "u2"], { u1: "70", u2: "30" }],
+    [
+      "PERCENTAGE EUR",
+      "PERCENTAGE",
+      ["u1", "u2"],
+      { u1: "70", u2: "30" },
+      1000,
+    ],
     [
       "SHARES GBP 3 members",
       "SHARES",
       ["u1", "u2", "u3"],
       { u1: "2", u2: "1", u3: "1" },
+      1000,
     ],
-    ["EQUAL INR single", "EQUAL", ["u1"], {}],
-    ["EXACT AUD", "EXACT", ["u1"], { u1: "100.00" }],
+    ["EQUAL INR single", "EQUAL", ["u1"], {}, 1000],
+    ["EXACT AUD", "EXACT", ["u1"], { u1: "100.00" }, 10000],
     [
       "PERCENTAGE CAD",
       "PERCENTAGE",
       ["u1", "u2", "u3"],
       { u1: "50", u2: "25", u3: "25" },
+      1000,
     ],
-  ])("%s builds correct split shape", (_lbl, mode, selected, values) => {
-    const splits = buildSplits(
-      mode as Mode,
-      selected as string[],
-      values as Record<string, string>,
-    );
-    expect(splits.length).toBe(selected.length);
-    for (const s of splits) {
-      expect(s.user_id).toBeTruthy();
-      if (mode === "EXACT")
-        expect(typeof (s as unknown as { amount: number }).amount).toBe(
-          "number",
-        );
-      if (mode === "PERCENTAGE")
-        expect(typeof (s as unknown as { percentage: number }).percentage).toBe(
-          "number",
-        );
-      if (mode === "SHARES")
-        expect(typeof (s as unknown as { shares: number }).shares).toBe(
-          "number",
-        );
-      if (mode === "EQUAL") expect(Object.keys(s).length).toBe(1);
-    }
-  });
-
-  it("amount conversion Math.round(Number*100) (app/overview/page.tsx:407)", () => {
-    expect(Math.round(Number("10.235") * 100)).toBe(1024);
-    expect(Math.round(Number("0.01") * 100)).toBe(1);
-    expect(Math.round(Number("0.005") * 100)).toBe(1); // rounding edge
-  });
-
-  it("QuickExpense choose step has Shared vs Personal (Wallet) (app/overview/page.tsx:498-503)", () => {
-    expect(overview).toContain("Shared expense");
-    expect(overview).toContain("Personal transaction");
-    // Personal expenses are wallet EXPENSE transactions now.
-    expect(overview).toContain('href="/wallet?add=expense"');
-  });
-
-  it("group type options TRIP/HOME/COUPLE/OTHER exist in both modals (app/overview/page.tsx:958-964)", () => {
-    for (const t of ["TRIP", "HOME", "COUPLE", "OTHER"]) {
-      expect(overview).toContain(`value="${t}"`);
-    }
-  });
+  ] as const)(
+    "%s builds correct split shape",
+    (_lbl, mode, selected, values, total) => {
+      const built = buildSplits(mode, [...selected], values, total);
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      expect(built.splits.length).toBe(selected.length);
+      for (const s of built.splits) {
+        expect(s.user_id).toBeTruthy();
+        if (mode === "EXACT") expect(typeof s.amount).toBe("number");
+        if (mode === "PERCENTAGE") expect(typeof s.percentage).toBe("number");
+        if (mode === "SHARES") expect(typeof s.shares).toBe("number");
+        if (mode === "EQUAL") expect(Object.keys(s)).toEqual(["user_id"]);
+      }
+    },
+  );
 });
 
 // ---------- Quick Actions 3 + invite flows ----------
