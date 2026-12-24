@@ -141,9 +141,15 @@ export default function Groups() {
                     </span>
                   </div>
                   <div className="group-position">
-                    <small>YOUR POSITION</small>
+                    <small>
+                      {(b?.balance ?? 0) < 0
+                        ? "YOU OWE"
+                        : (b?.balance ?? 0) > 0
+                          ? "YOU ARE OWED"
+                          : "SETTLED"}
+                    </small>
                     <strong className={(b?.balance ?? 0) < 0 ? "negative" : ""}>
-                      {money(b?.balance ?? 0, g.currency)}
+                      {money(Math.abs(b?.balance ?? 0), g.currency)}
                     </strong>
                   </div>
                   <RightOutlined />

@@ -32,13 +32,17 @@ export function BudgetsMini({
 
   if (!list) return null;
   const shown = list.data.slice(0, 4);
+  const over = list.data.filter((b) => b.spent > b.amount);
+  const overBy = over.reduce((sum, b) => sum + (b.spent - b.amount), 0);
   return (
     <Panel className="budgets-mini">
       <PanelTitle
         title="Budgets"
         meta={
           list.data.length
-            ? `${formatMoney(Math.abs(list.total_remaining), list.currency)} ${list.total_remaining < 0 ? "over" : "left"} this period`
+            ? over.length
+              ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
+              : `${formatMoney(Math.max(list.total_remaining, 0), list.currency)} left this period`
             : undefined
         }
         action={

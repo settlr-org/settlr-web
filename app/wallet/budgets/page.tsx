@@ -99,7 +99,9 @@ export default function BudgetsPage() {
   const now = new Date();
   const currency = list?.currency || "NPR";
   const budgets = reordering ?? list?.data ?? [];
-  const totalOver = (list?.total_remaining ?? 0) < 0;
+  const overBudgets = (list?.data ?? []).filter((b) => b.spent > b.amount);
+  const overBy = overBudgets.reduce((sum, b) => sum + (b.spent - b.amount), 0);
+  const totalOver = overBudgets.length > 0;
   const remainingDays =
     period && period.from <= now ? daysLeft(period.to, now) : null;
 
@@ -144,15 +146,19 @@ export default function BudgetsPage() {
             <article className="wallet-total">
               <div className="wallet-total-head">
                 <span>
-                  {totalOver ? "Over budget" : "Left to spend"}
+                  {totalOver
+                    ? `${overBudgets.length} of ${list?.data.length ?? 0} over budget`
+                    : "Left to spend"}
                   {remainingDays !== null && remainingDays > 0
                     ? ` · ${remainingDays} ${remainingDays === 1 ? "day" : "days"} to go`
                     : ""}
                 </span>
               </div>
-              <strong>
+              <strong className={totalOver ? "amount-out" : undefined}>
                 {list
-                  ? formatMoney(Math.abs(list.total_remaining), currency)
+                  ? totalOver
+                    ? `${formatMoney(overBy, currency)} over`
+                    : formatMoney(Math.max(list.total_remaining, 0), currency)
                   : "…"}
               </strong>
               {(list?.missing_rates ?? []).length > 0 && (

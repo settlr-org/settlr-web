@@ -8,7 +8,11 @@ import {
   type Breakdown,
   type Slice,
 } from "../../../lib/reports";
-import { amountScale, formatMoney } from "../../../lib/wallet";
+import { amountScale, colourCss, formatMoney } from "../../../lib/wallet";
+
+/** Slice colour: the category's own colour, else a chart palette slot. */
+const sliceColour = (s: { color?: string; slot: number }) =>
+  s.color ? colourCss(s.color) : `var(--st-chart${(s.slot % 8) + 1})`;
 
 /**
  * Category donut. The SVG is a picture (role=img with a text summary); the
@@ -70,7 +74,7 @@ export function CategoryDonut({
                   key={s.key}
                   d={arcs[i]}
                   className="donut-slice"
-                  style={{ fill: `var(--st-chart${(s.slot % 8) + 1})` }}
+                  style={{ fill: sliceColour(s) }}
                   onClick={() => onDrill(s)}
                 />
               ))}
@@ -93,7 +97,7 @@ export function CategoryDonut({
                 >
                   <span
                     className="legend-swatch"
-                    style={{ background: `var(--st-chart${(s.slot % 8) + 1})` }}
+                    style={{ background: sliceColour(s) }}
                     aria-hidden="true"
                   />
                   <span className="legend-name">{s.name}</span>
