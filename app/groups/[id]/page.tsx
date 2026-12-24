@@ -24,7 +24,7 @@ import {
   PanelTitle,
   useConfirmation,
 } from "../../../components/UI";
-import { buildSplits, type SplitMode } from "../../../lib/splits";
+import { buildSplits, type SplitMode, toMinor } from "../../../lib/splits";
 import { apiFetch } from "../../../lib/api";
 import {
   Debt,
@@ -556,7 +556,7 @@ function ExpenseModal({
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const amount = Math.round(Number(data.get("amount")) * 100);
+    const amount = toMinor(data.get("amount") as string | null);
     const built = buildSplits(mode, selected, values, amount);
     if (!built.ok) {
       setError(built.error);

@@ -6,7 +6,6 @@ describe("toMinor", () => {
     expect(toMinor("12.34")).toBe(1234);
     expect(toMinor(" 1,234.5 ")).toBe(123450);
     expect(toMinor("0.29")).toBe(29);
-    expect(toMinor(7)).toBe(700);
   });
   it("is NaN for empty or non-numeric input", () => {
     expect(toMinor("")).toBeNaN();
@@ -26,7 +25,7 @@ describe("splitDefaults", () => {
       b: "1",
     });
   });
-  it("spreads an exact split evenly, remainder to the first people", () => {
+  it("spreads an exact split evenly, remainder to the first participants", () => {
     expect(splitDefaults("EXACT", ["a", "b", "c"], 1000)).toEqual({
       a: "3.34",
       b: "3.33",
@@ -80,8 +79,11 @@ describe("buildSplits", () => {
       error: "Exact amounts must add up to the expense total.",
     });
   });
-  it("rejects a missing or non-numeric exact value", () => {
+  it("rejects a missing, zero or non-numeric exact value", () => {
     expect(buildSplits("EXACT", ["a", "b"], { a: "10" }, 1000).ok).toBe(false);
+    expect(buildSplits("EXACT", ["a", "b"], { a: "10", b: "0" }, 1000).ok).toBe(
+      false,
+    );
     expect(buildSplits("EXACT", ["a", "b"], { a: "x", b: "10" }, 1000)).toEqual(
       {
         ok: false,
@@ -106,13 +108,23 @@ describe("buildSplits", () => {
       ],
     });
   });
-  it("rejects percentages that do not add up to 100", () => {
+  it("rejects percentages that do not add up to 100 the way the API counts", () => {
+    const error = "Percentages must add up to 100%.";
     expect(
       buildSplits("PERCENTAGE", ["a", "b"], { a: "50", b: "40" }, 1000),
-    ).toEqual({
-      ok: false,
-      error: "Percentages must add up to 100%.",
-    });
+    ).toEqual({ ok: false, error });
+    // Each value rounds to a hundredth first, so these make 99.99.
+    expect(
+      buildSplits(
+        "PERCENTAGE",
+        ["a", "b", "c"],
+        { a: "33.333", b: "33.333", c: "33.334" },
+        1000,
+      ),
+    ).toEqual({ ok: false, error });
+    expect(
+      buildSplits("PERCENTAGE", ["a", "b"], { a: "0.29", b: "99.71" }, 1000).ok,
+    ).toBe(true);
   });
   it("rejects a zero or blank percentage", () => {
     expect(

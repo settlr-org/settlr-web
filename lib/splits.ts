@@ -1,7 +1,8 @@
 // Shared-expense splits: the one place that knows how a split mode turns
-// what people typed into the payload the API accepts, and when it is wrong.
-// Pure, so every form (quick add, group composer, expense editor) calls it
-// and keeps only its fields. The web and mobile copies are identical.
+// what participants typed into the payload the API accepts, and when it is
+// wrong. Pure, so every form (quick add, group composer, expense editor)
+// calls it and keeps only its fields. settlr-web/lib/splits.ts and
+// settlr-mobile/src/splits.ts are the same file; change both together.
 
 export const SPLIT_MODES = ["EQUAL", "EXACT", "PERCENTAGE", "SHARES"] as const;
 export type SplitMode = (typeof SPLIT_MODES)[number];
@@ -27,52 +28,45 @@ export const isSplitMode = (mode: unknown): mode is SplitMode =>
 export const asSplitMode = (mode: unknown): SplitMode =>
   isSplitMode(mode) ? mode : "EQUAL";
 
+/** A typed number ("1,234.50"), or NaN when blank or not a number. */
+function typedNumber(raw: string | null | undefined): number {
+  const cleaned = (raw ?? "").replace(/,/g, "").trim();
+  return cleaned ? Number(cleaned) : NaN;
+}
+
 /**
  * A typed major-unit amount ("1,234.50") as minor units (123450).
  * NaN when blank or not a number, so callers cannot mistake it for zero.
  */
-export function toMinor(raw: string | number | null | undefined): number {
-  if (raw === null || raw === undefined) return NaN;
-  const cleaned = String(raw).replace(/,/g, "").trim();
-  if (!cleaned) return NaN;
-  const n = Number(cleaned);
+export function toMinor(raw: string | null | undefined): number {
+  const n = typedNumber(raw);
   return Number.isFinite(n) ? Math.round(n * 100) : NaN;
 }
 
-const number = (raw: string | undefined) => {
-  const cleaned = (raw ?? "").replace(/,/g, "").trim();
-  return cleaned ? Number(cleaned) : NaN;
-};
-
-/** Values to prefill when the mode or the participants change. */
-export function splitDefaults(
-  mode: SplitMode,
-  ids: string[],
-  totalMinor: number,
-): Record<string, string> {
-  if (mode === "EQUAL") return {};
-  if (mode === "SHARES") return Object.fromEntries(ids.map((id) => [id, "1"]));
-  if (!ids.length || !Number.isFinite(totalMinor) || totalMinor <= 0)
-    return Object.fromEntries(ids.map((id) => [id, ""]));
-  if (mode === "EXACT") {
-    const base = Math.floor(totalMinor / ids.length);
-    const remainder = totalMinor - base * ids.length;
-    return Object.fromEntries(
-      ids.map((id, index) => [
-        id,
-        ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2),
-      ]),
-    );
-  }
-  // PERCENTAGE: hundredths of a percent, remainder to the first people.
-  const base = Math.floor(10000 / ids.length);
-  const remainder = 10000 - base * ids.length;
+/** `total` hundredths spread over the participants, remainder to the first. */
+function spreadEvenly(total: number, participants: string[]) {
+  const base = Math.floor(total / participants.length);
+  const remainder = total - base * participants.length;
   return Object.fromEntries(
-    ids.map((id, index) => [
+    participants.map((id, index) => [
       id,
       ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2),
     ]),
   );
+}
+
+/** Values to prefill when the mode or the participants change. */
+export function splitDefaults(
+  mode: SplitMode,
+  participants: string[],
+  totalMinor: number,
+): Record<string, string> {
+  if (mode === "EQUAL") return {};
+  if (mode === "SHARES")
+    return Object.fromEntries(participants.map((id) => [id, "1"]));
+  if (!participants.length || !Number.isFinite(totalMinor) || totalMinor <= 0)
+    return Object.fromEntries(participants.map((id) => [id, ""]));
+  return spreadEvenly(mode === "EXACT" ? totalMinor : 10000, participants);
 }
 
 /** The splits payload for an expense, or the first thing wrong with it. */
@@ -90,7 +84,7 @@ export function buildSplits(
     if (!Number.isFinite(totalMinor) || totalMinor <= 0)
       return { ok: false, error: "Enter an amount greater than 0." };
     const amounts = participants.map((id) => toMinor(values[id]));
-    if (amounts.some((a) => !Number.isFinite(a) || a < 0))
+    if (amounts.some((a) => !Number.isFinite(a) || a <= 0))
       return {
         ok: false,
         error: "Enter a valid amount for every participant.",
@@ -109,14 +103,15 @@ export function buildSplits(
     };
   }
   if (mode === "PERCENTAGE") {
-    const percentages = participants.map((id) => number(values[id]));
+    const percentages = participants.map((id) => typedNumber(values[id]));
     if (percentages.some((p) => !Number.isFinite(p) || p <= 0))
       return {
         ok: false,
         error: "Enter a valid percentage for every participant.",
       };
-    const total = percentages.reduce((sum, p) => sum + p, 0);
-    if (Math.round(total * 100) / 100 !== 100)
+    // The API rounds each percentage to a hundredth and wants exactly 100.
+    const hundredths = percentages.map((p) => Math.round(p * 100));
+    if (hundredths.reduce((sum, p) => sum + p, 0) !== 10000)
       return { ok: false, error: "Percentages must add up to 100%." };
     return {
       ok: true,
@@ -126,7 +121,7 @@ export function buildSplits(
       })),
     };
   }
-  const shares = participants.map((id) => number(values[id]));
+  const shares = participants.map((id) => typedNumber(values[id]));
   if (shares.some((s) => !Number.isInteger(s) || s < 1))
     return {
       ok: false,

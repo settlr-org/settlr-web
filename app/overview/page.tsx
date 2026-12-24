@@ -21,7 +21,7 @@ import {
   Panel,
   PanelTitle,
 } from "../../components/UI";
-import { buildSplits, type SplitMode } from "../../lib/splits";
+import { buildSplits, type SplitMode, toMinor } from "../../lib/splits";
 import { apiFetch, readApiCache } from "../../lib/api";
 import {
   buildLedgerQuery,
@@ -542,7 +542,7 @@ function QuickExpenseModal({
     const data = new FormData(event.currentTarget);
     const rawAmount = data.get("amount");
     const description = String(data.get("description") || "").trim();
-    const amount = Math.round(Number(rawAmount) * 100);
+    const amount = toMinor(rawAmount as string | null);
     if (!groupId || !description || !Number.isFinite(amount) || amount <= 0) {
       setError("Choose a group and enter a description and amount.");
       return;

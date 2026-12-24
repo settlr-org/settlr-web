@@ -130,6 +130,7 @@ export default function ExpenseDetail() {
       setError(built.error);
       return;
     }
+    setError("");
     try {
       await apiFetch(`/api/v1/expenses/${id}`, {
         method: "PATCH",
@@ -266,8 +267,8 @@ export default function ExpenseDetail() {
                 <input
                   name="amount"
                   type="number"
-                  min=".01"
-                  step=".01"
+                  min="0.01"
+                  step="0.01"
                   defaultValue={expense.amount / 100}
                   required
                 />
@@ -329,7 +330,7 @@ export default function ExpenseDetail() {
                         name={`split-${split.user_id}`}
                         type="number"
                         min="0"
-                        step={expense.split_mode === "EXACT" ? ".01" : "1"}
+                        step={expense.split_mode === "EXACT" ? "0.01" : "1"}
                         defaultValue={
                           expense.split_mode === "EXACT"
                             ? (split.amount || 0) / 100

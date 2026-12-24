@@ -45,7 +45,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildSplits } from "../lib/splits";
+import { buildSplits, toMinor } from "../lib/splits";
 import fs from "node:fs";
 import path from "node:path";
 import { money, initials, labelize } from "../lib/types";
@@ -673,6 +673,25 @@ describe("expense split matrix — lib/splits.ts", () => {
       }
     },
   );
+
+  it("amount conversion toMinor rounds half up at the cent", () => {
+    expect(toMinor("10.235")).toBe(1024);
+    expect(toMinor("0.01")).toBe(1);
+    expect(toMinor("0.005")).toBe(1); // rounding edge
+  });
+
+  it("QuickExpense choose step has Shared vs Personal (Wallet) (app/overview/page.tsx)", () => {
+    expect(overview).toContain("Shared expense");
+    expect(overview).toContain("Personal transaction");
+    // Personal expenses are wallet EXPENSE transactions now.
+    expect(overview).toContain('href="/wallet?add=expense"');
+  });
+
+  it("group type options TRIP/HOME/COUPLE/OTHER exist in both modals (app/overview/page.tsx)", () => {
+    for (const t of ["TRIP", "HOME", "COUPLE", "OTHER"]) {
+      expect(overview).toContain(`value="${t}"`);
+    }
+  });
 });
 
 // ---------- Quick Actions 3 + invite flows ----------
