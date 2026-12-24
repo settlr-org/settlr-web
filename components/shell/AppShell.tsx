@@ -24,6 +24,7 @@ import {
   useEffect,
   useLayoutEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import HoverLink from "../HoverLink";
 import { useSession } from "../SessionProvider";
@@ -36,6 +37,7 @@ import {
   ToastProvider,
   UiProvider,
 } from "../ui";
+import { reloadsInFlight, subscribeReloads } from "../../lib/inflight";
 import s from "./AppShell.module.css";
 
 const primary = [
@@ -180,6 +182,24 @@ function useUnread(enabled: boolean, path: string) {
   return unread;
 }
 
+/** The quiet bar under the top bar while a page reloads data it already shows. */
+function ReloadBar() {
+  const busy = useSyncExternalStore(
+    subscribeReloads,
+    () => reloadsInFlight() > 0,
+    () => false,
+  );
+  return (
+    <div
+      className={busy ? `${s.reloadBar} ${s.reloadBarOn}` : s.reloadBar}
+      role="progressbar"
+      aria-label="Refreshing"
+      aria-hidden={!busy}
+      data-testid="reload-bar"
+    />
+  );
+}
+
 export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { user, loading, signOut, sessionError, retrySession } = useSession();
   const router = useRouter();
@@ -274,6 +294,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         key={item.href}
         href={item.href}
         className={cls}
+        title={item.label}
         aria-current={active ? "page" : undefined}
         data-testid={`nav-${item.label.toLowerCase()}`}
       >
@@ -379,6 +400,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
                 )}
               />
             </div>
+            <ReloadBar />
           </header>
           <main className={s.main} id="main" tabIndex={-1}>
             {children}

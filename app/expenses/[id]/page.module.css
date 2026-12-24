@@ -14,7 +14,7 @@
 }
 .commentBody {
   white-space: normal;
-  font-weight: 400;
+  font: var(--ui-body);
   overflow-wrap: anywhere;
 }
 .composer {
@@ -41,7 +41,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font: var(--ui-glyph);
 }
 .fileInput {
   position: absolute;

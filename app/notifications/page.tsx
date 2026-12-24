@@ -14,6 +14,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  IconTile,
   InlineError,
   List,
   ListRow,
@@ -123,9 +124,10 @@ export default function Notifications() {
                     className={n.read_at ? undefined : s.unread}
                     onClick={n.read_at ? undefined : () => void read(n.id)}
                     leading={
-                      <span className={s.cover} aria-hidden>
-                        {icon(n.type)}
-                      </span>
+                      <IconTile
+                        icon={icon(n.type)}
+                        tone={n.read_at ? "muted" : "brand"}
+                      />
                     }
                     title={n.title}
                     meta={`${n.body} · ${formatDateTime(n.created_at)}`}

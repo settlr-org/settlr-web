@@ -4,7 +4,7 @@
 }
 .note a {
   color: var(--st-primary);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .columns {
   display: grid;
@@ -33,5 +33,5 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font: var(--ui-glyph-md);
 }

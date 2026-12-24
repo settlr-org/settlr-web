@@ -31,7 +31,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font: var(--ui-glyph-md);
 }
 .coverSettle {
   background: var(--st-positive-soft);

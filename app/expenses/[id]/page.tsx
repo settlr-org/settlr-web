@@ -17,11 +17,15 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  ExpenseFields,
+  splitValues,
+  useExpenseDraft,
+} from "../../../components/ExpenseForm";
 import { useSession } from "../../../components/SessionProvider";
 import { PageTitle } from "../../../components/shell/AppShell";
 import {
   Amount,
-  AmountInput,
   Avatar,
   Badge,
   Button,
@@ -29,9 +33,6 @@ import {
   EmptyState,
   ErrorState,
   Field,
-  FieldRow,
-  FormActions,
-  Grid,
   IconButton,
   InlineError,
   Input,
@@ -40,12 +41,10 @@ import {
   Menu,
   PageHeader,
   Section,
-  Select,
   Sheet,
   Skeleton,
   SkeletonRows,
   Stack,
-  Textarea,
   useConfirm,
   useToast,
 } from "../../../components/ui";
@@ -54,7 +53,7 @@ import { useAccounts } from "../../../components/wallet/AccountSelect";
 import { apiDownload, apiFetch } from "../../../lib/api";
 import { formatDate, formatDateTime } from "../../../lib/dates";
 import { plural } from "../../../lib/format";
-import { asSplitMode, buildSplits, toMinor } from "../../../lib/splits";
+import { asSplitMode, participantAmount } from "../../../lib/splits";
 import {
   type Attachment,
   type Category,
@@ -65,27 +64,8 @@ import {
   type Split,
   labelize,
 } from "../../../lib/types";
-import type { Account } from "../../../lib/wallet";
 import s from "./page.module.css";
 
-/** One participant's part of the expense in minor units, from the split rule. */
-function splitAmount(expense: Expense, split: Split): number {
-  const splits = expense.splits ?? [];
-  switch (asSplitMode(expense.split_mode)) {
-    case "EXACT":
-      return split.amount ?? 0;
-    case "PERCENTAGE":
-      return Math.round((expense.amount * (split.percentage ?? 0)) / 100);
-    case "SHARES": {
-      const total = splits.reduce((n, x) => n + (x.shares ?? 0), 0);
-      return total
-        ? Math.round((expense.amount * (split.shares ?? 0)) / total)
-        : 0;
-    }
-    default:
-      return splits.length ? Math.round(expense.amount / splits.length) : 0;
-  }
-}
 const splitDetail = (expense: Expense, split: Split) => {
   switch (asSplitMode(expense.split_mode)) {
     case "PERCENTAGE":
@@ -368,7 +348,9 @@ export default function ExpenseDetail() {
                             meta={splitDetail(expense, split)}
                             trailing={
                               <Amount
-                                minor={splitAmount(expense, split)}
+                                minor={
+                                  participantAmount(expense, split.user_id) ?? 0
+                                }
                                 currency={expense.currency}
                                 tone={self ? "out" : "neutral"}
                               />
@@ -558,40 +540,6 @@ export default function ExpenseDetail() {
   );
 }
 
-/** "Paid from": links the expense to one of the payer's wallet accounts. */
-function AccountField({
-  value,
-  onChange,
-  accounts,
-  currency,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-  accounts: Account[];
-  currency: string;
-}) {
-  const options = accounts.filter((a) => !a.archived || a.id === value);
-  return (
-    <Field label="Paid from" optional>
-      {(a) => (
-        <Select
-          {...a}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">Not tracked in Wallet</option>
-          {options.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} · {account.currency}
-              {account.currency !== currency ? " (converted)" : ""}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
-}
-
 function EditExpenseSheet({
   expense,
   members,
@@ -608,61 +556,32 @@ function EditExpenseSheet({
   onDone: () => void;
 }) {
   const accounts = useAccounts();
-  const [paidBy, setPaidBy] = useState(expense.paid_by);
-  const [payerAccount, setPayerAccount] = useState(
-    expense.payer_account_id || "",
-  );
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const names = Object.fromEntries(members.map((m) => [m.id, m.name]));
   const mode = asSplitMode(expense.split_mode);
+  const splits = expense.splits ?? [];
+  const draft = useExpenseDraft({
+    userId,
+    intent: "edit",
+    description: expense.description,
+    amount: String(expense.amount / 100),
+    currency: expense.currency,
+    paidBy: expense.paid_by,
+    expenseDate: expense.expense_date,
+    category: expense.category_id || "",
+    notes: expense.notes,
+    payerAccount: expense.payer_account_id || "",
+    mode,
+    participants: splits.map((split) => split.user_id),
+    values: splitValues(mode, splits),
+  });
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const amount = toMinor(data.get("amount") as string | null);
-    const ids = (expense.splits || []).map((split) => split.user_id);
-    const built = ids.length
-      ? buildSplits(
-          mode,
-          ids,
-          Object.fromEntries(
-            ids.map((uid) => [uid, String(data.get(`split-${uid}`) ?? "")]),
-          ),
-          amount,
-        )
-      : { ok: true as const, splits: [] };
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/expenses/${expense.id}`, {
+    const saved = await draft.save((body) =>
+      apiFetch(`/api/v1/expenses/${expense.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          description: data.get("description"),
-          amount,
-          currency: expense.currency,
-          paid_by: data.get("paid_by"),
-          expense_date: data.get("expense_date"),
-          // "" clears; the API keeps a category when the field is omitted/null.
-          category_id: data.get("category_id") || "",
-          notes: data.get("notes"),
-          split_mode: expense.split_mode,
-          splits: built.splits,
-          // Only the payer may link their own account; null unlinks it.
-          ...(paidBy === userId
-            ? { payer_account_id: payerAccount || null }
-            : {}),
-        }),
-      });
-      onDone();
-    } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not save expense.");
-    } finally {
-      setBusy(false);
-    }
+        body: JSON.stringify(body),
+      }),
+    );
+    if (saved) onDone();
   };
   return (
     <Sheet
@@ -673,143 +592,18 @@ function EditExpenseSheet({
     >
       <form onSubmit={save}>
         <Stack gap={4}>
-          <Field label="Description">
-            {(a) => (
-              <Input
-                {...a}
-                name="description"
-                defaultValue={expense.description}
-                required
-                data-autofocus
-              />
-            )}
-          </Field>
-          <FieldRow>
-            <Field label="Amount">
-              {(a) => (
-                <AmountInput
-                  {...a}
-                  name="amount"
-                  currency={expense.currency}
-                  min="0.01"
-                  defaultValue={expense.amount / 100}
-                  required
-                />
-              )}
-            </Field>
-            <Field label="Date">
-              {(a) => (
-                <Input
-                  {...a}
-                  name="expense_date"
-                  type="date"
-                  defaultValue={expense.expense_date}
-                />
-              )}
-            </Field>
-          </FieldRow>
-          <FieldRow>
-            <Field label="Paid by">
-              {(a) => (
-                <Select
-                  {...a}
-                  name="paid_by"
-                  defaultValue={expense.paid_by}
-                  onChange={(e) => setPaidBy(e.target.value)}
-                >
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label="Category">
-              {(a) => (
-                <Select
-                  {...a}
-                  name="category_id"
-                  defaultValue={expense.category_id || ""}
-                >
-                  <option value="">Uncategorized</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          </FieldRow>
-          {paidBy === userId && accounts.length > 0 && (
-            <AccountField
-              value={payerAccount}
-              onChange={setPayerAccount}
-              accounts={accounts}
-              currency={expense.currency}
-            />
-          )}
-          {mode !== "EQUAL" && (expense.splits?.length ?? 0) > 0 && (
-            <fieldset className={s.fieldset}>
-              <legend className={s.legend}>{labelize(mode)} values</legend>
-              <Grid min="150px" gap={3}>
-                {expense.splits?.map((split) => (
-                  <Field
-                    key={split.user_id}
-                    label={names[split.user_id] || "Member"}
-                  >
-                    {(a) => (
-                      <Input
-                        {...a}
-                        name={`split-${split.user_id}`}
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step={mode === "EXACT" ? "0.01" : "1"}
-                        placeholder={
-                          mode === "EXACT"
-                            ? expense.currency
-                            : mode === "PERCENTAGE"
-                              ? "%"
-                              : "shares"
-                        }
-                        defaultValue={
-                          mode === "EXACT"
-                            ? (split.amount || 0) / 100
-                            : mode === "PERCENTAGE"
-                              ? split.percentage
-                              : split.shares
-                        }
-                      />
-                    )}
-                  </Field>
-                ))}
-              </Grid>
-            </fieldset>
-          )}
-          <Field label="Notes" optional>
-            {(a) => (
-              <Textarea {...a} name="notes" defaultValue={expense.notes} />
-            )}
-          </Field>
-          <FormActions
-            error={error}
-            primary={
-              <Button
-                variant="primary"
-                type="submit"
-                loading={busy}
-                data-testid="expense-save"
-              >
-                Save changes
-              </Button>
-            }
-            secondary={
-              <Button type="button" onClick={onClose}>
-                Cancel
-              </Button>
-            }
+          <ExpenseFields
+            draft={draft}
+            members={members}
+            accounts={accounts}
+            userId={userId}
+            categories={categories}
+            lockCurrency
+            lockSplit
+            autofocus
+            submitLabel="Save changes"
+            submitTestId="expense-save"
+            onCancel={onClose}
           />
         </Stack>
       </form>

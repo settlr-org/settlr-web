@@ -9,6 +9,7 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  IconTile,
   List,
   ListRow,
   PageHeader,
@@ -84,11 +85,7 @@ export default function Activity() {
                 <ListRow
                   onClick={() => setSelected(e)}
                   selected={selected?.id === e.id}
-                  leading={
-                    <span className={s.cover} aria-hidden>
-                      <DollarOutlined />
-                    </span>
-                  }
+                  leading={<IconTile icon={<DollarOutlined />} />}
                   title={titleOf(e)}
                   meta={activityMeta(e)}
                   trailing={

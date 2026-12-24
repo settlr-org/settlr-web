@@ -1,13 +1,13 @@
 "use client";
 import { PieChartOutlined } from "@ant-design/icons";
-import { Card, EmptyState, Section, Segmented } from "../../ui";
+import { Card, EmptyState, formatAmount, Section, Segmented } from "../../ui";
 import {
   donutArcs,
   donutSummary,
   type Breakdown,
   type Slice,
 } from "../../../lib/reports";
-import { amountScale, colourCss, formatMoney } from "../../../lib/wallet";
+import { amountScale, colourCss, HIDDEN_AMOUNT } from "../../../lib/wallet";
 
 /** Slice colour: the category's own colour, else a chart palette slot. */
 const sliceColour = (s: { color?: string; slot: number }) =>
@@ -37,7 +37,8 @@ export function CategoryDonut({
 }) {
   const noun = breakdown === "income" ? "Income" : "Spending";
   const arcs = donutArcs(slices);
-  const amount = (n: number) => formatMoney(n, currency, { hidden });
+  const amount = (n: number) =>
+    hidden ? `${currency} ${HIDDEN_AMOUNT}` : formatAmount(n, currency);
   return (
     <Card>
       <Section

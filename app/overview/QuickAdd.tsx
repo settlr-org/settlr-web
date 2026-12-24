@@ -1,13 +1,11 @@
 "use client";
 import { TeamOutlined } from "@ant-design/icons";
 import { type FormEvent, useEffect, useState } from "react";
+import { ExpenseFields, useExpenseDraft } from "../../components/ExpenseForm";
 import {
   AmountInput,
-  Avatar,
   Button,
   Card,
-  Chip,
-  ChipRow,
   EmptyState,
   Field,
   FieldRow,
@@ -19,18 +17,20 @@ import {
   Stack,
   Textarea,
 } from "../../components/ui";
-import { useAccounts } from "../../components/wallet/AccountSelect";
+import {
+  AccountSelect,
+  useAccounts,
+} from "../../components/wallet/AccountSelect";
 import { apiFetch } from "../../lib/api";
-import { buildSplits, type SplitMode, toMinor } from "../../lib/splits";
+import { errorMessage } from "../../lib/errors";
 import {
   type Category,
   type Debt,
   type Group,
   type Member,
   money,
-  todayISO,
 } from "../../lib/types";
-import type { Account } from "../../lib/wallet";
+import { CURRENCIES } from "../../lib/wallet";
 import s from "./page.module.css";
 
 /** Values carried over from the wallet editor's "Split with a group". */
@@ -51,7 +51,6 @@ const kinds: { id: QuickAddKind; label: string }[] = [
   { id: "settle", label: "Settle up" },
   { id: "group", label: "New group" },
 ];
-const currencies = ["NPR", "USD", "EUR", "INR", "GBP", "AUD", "CAD"];
 const groupTypes = [
   { id: "TRIP", label: "Trip" },
   { id: "HOME", label: "Home" },
@@ -59,14 +58,6 @@ const groupTypes = [
   { id: "EVENT", label: "Event" },
   { id: "OTHER", label: "Other" },
 ];
-const splitModes: { id: SplitMode; label: string }[] = [
-  { id: "EQUAL", label: "Equal" },
-  { id: "EXACT", label: "Exact" },
-  { id: "PERCENTAGE", label: "Percentage" },
-  { id: "SHARES", label: "Shares" },
-];
-const errorText = (cause: unknown, fallback: string) =>
-  cause instanceof Error ? cause.message : fallback;
 
 /**
  * The quick-add sheet: one panel, three forms behind a segmented control.
@@ -135,44 +126,6 @@ export function QuickAddSheet({
   );
 }
 
-/** "Paid from" / "Received into": links a group payment to a wallet account. */
-function AccountField({
-  label,
-  value,
-  onChange,
-  accounts,
-  currency,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onChange: (id: string) => void;
-  accounts: Account[];
-  currency?: string;
-  hint?: string;
-}) {
-  const options = accounts.filter((a) => !a.archived || a.id === value);
-  return (
-    <Field label={label} hint={hint}>
-      {(a) => (
-        <Select
-          {...a}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">Not tracked in Wallet</option>
-          {options.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} · {account.currency}
-              {currency && account.currency !== currency ? " (converted)" : ""}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
-}
-
 function NeedGroup({
   text,
   onNeedGroup,
@@ -210,23 +163,24 @@ function ExpenseForm({
   onNeedGroup: () => void;
 }) {
   const accounts = useAccounts();
-  const [payerAccount, setPayerAccount] = useState(prefill?.account || "");
   const [groupId, setGroupId] = useState(groups[0]?.id || "");
   const [members, setMembers] = useState<Member[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState<SplitMode>("EQUAL");
-  const [paidBy, setPaidBy] = useState(userId);
-  const [expenseDate, setExpenseDate] = useState(prefill?.date || todayISO());
-  const [notes, setNotes] = useState(prefill?.notes || "");
-  const [currency, setCurrency] = useState(
-    prefill?.currency ||
+  const [categories, setCategories] = useState<Category[]>([]);
+  const draft = useExpenseDraft({
+    userId,
+    description: prefill?.description,
+    amount: prefill?.amount,
+    currency:
+      prefill?.currency ||
       groups.find((g) => g.id === groupId)?.currency ||
       "NPR",
-  );
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+    paidBy: userId,
+    expenseDate: prefill?.date,
+    category: prefill?.category,
+    notes: prefill?.notes,
+    payerAccount: prefill?.account,
+  });
+  const { setCurrency, setSelected, setPaidBy, setError } = draft;
 
   useEffect(() => {
     apiFetch<{ data: Category[] }>("/api/v1/categories")
@@ -234,6 +188,8 @@ function ExpenseForm({
       .catch(() => {});
   }, []);
 
+  // The chosen group sets the currency (unless prefilled) and the members;
+  // the payer stays when they belong to it, else the first member.
   useEffect(() => {
     if (!groupId) return;
     const grp = groups.find((g) => g.id === groupId);
@@ -242,14 +198,25 @@ function ExpenseForm({
       .then((result) => {
         setMembers(result.data);
         setSelected(result.data.map((m) => m.id));
-        if (!result.data.some((m) => m.id === paidBy)) {
-          setPaidBy(result.data[0]?.id || userId);
-        }
+        setPaidBy((current) =>
+          result.data.some((m) => m.id === current)
+            ? current
+            : result.data[0]?.id || userId,
+        );
       })
       .catch((cause) =>
-        setError(errorText(cause, "Could not load group members.")),
+        setError(errorMessage(cause, "Could not load group members.")),
       );
-  }, [groupId, groups, paidBy, userId, prefill?.currency]);
+  }, [
+    groupId,
+    groups,
+    userId,
+    prefill?.currency,
+    setCurrency,
+    setSelected,
+    setPaidBy,
+    setError,
+  ]);
 
   useEffect(() => {
     if (groups.length && !groupId) setGroupId(groups[0].id);
@@ -257,46 +224,18 @@ function ExpenseForm({
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const rawAmount = data.get("amount");
-    const description = String(data.get("description") || "").trim();
-    const amount = toMinor(rawAmount as string | null);
-    if (!groupId || !description || !Number.isFinite(amount) || amount <= 0) {
-      setError("Choose a group and enter a description and amount.");
+    if (!groupId || !draft.complete) {
+      draft.setError("Choose a group and enter a description and amount.");
       return;
     }
-    const built = buildSplits(mode, selected, values, amount);
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/groups/${groupId}/expenses`, {
+    const saved = await draft.save((body) =>
+      apiFetch(`/api/v1/groups/${groupId}/expenses`, {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          description,
-          amount,
-          currency: String(data.get("currency") || currency),
-          paid_by: String(data.get("paid_by") || paidBy),
-          category_id: (data.get("category_id") as string) || undefined,
-          notes: notes || undefined,
-          expense_date: String(data.get("expense_date") || expenseDate),
-          split_mode: mode,
-          splits: built.splits,
-          ...(payerAccount && String(data.get("paid_by") || paidBy) === userId
-            ? { payer_account_id: payerAccount }
-            : {}),
-        }),
-      });
-      onDone();
-    } catch (cause) {
-      setError(errorText(cause, "Could not save expense."));
-    } finally {
-      setBusy(false);
-    }
+        body: JSON.stringify(body),
+      }),
+    );
+    if (saved) onDone();
   };
 
   if (!groups.length)
@@ -306,15 +245,6 @@ function ExpenseForm({
         onNeedGroup={onNeedGroup}
       />
     );
-
-  const toggle = (id: string) =>
-    setSelected(
-      selected.includes(id)
-        ? selected.filter((x) => x !== id)
-        : [...selected, id],
-    );
-  const unit =
-    mode === "EXACT" ? currency : mode === "PERCENTAGE" ? "%" : "shares";
 
   return (
     <form onSubmit={save} id="quick-expense">
@@ -342,181 +272,14 @@ function ExpenseForm({
             </Select>
           )}
         </Field>
-        <Field label="Description">
-          {(a) => (
-            <Input
-              {...a}
-              name="description"
-              required
-              defaultValue={prefill?.description}
-              placeholder="Dinner, taxi, groceries…"
-            />
-          )}
-        </Field>
-        <FieldRow>
-          <Field label="Amount">
-            {(a) => (
-              <AmountInput
-                {...a}
-                name="amount"
-                currency={currency}
-                min="0.01"
-                step="0.01"
-                required
-                defaultValue={prefill?.amount}
-              />
-            )}
-          </Field>
-          <Field label="Currency">
-            {(a) => (
-              <Select
-                {...a}
-                name="currency"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-              >
-                {currencies.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-                {currency && !currencies.includes(currency) && (
-                  <option value={currency}>{currency}</option>
-                )}
-              </Select>
-            )}
-          </Field>
-        </FieldRow>
-        <FieldRow>
-          <Field label="Paid by">
-            {(a) => (
-              <Select
-                {...a}
-                name="paid_by"
-                value={paidBy}
-                onChange={(e) => setPaidBy(e.target.value)}
-              >
-                {members.map((m) => (
-                  <option value={m.id} key={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Date">
-            {(a) => (
-              <Input
-                {...a}
-                name="expense_date"
-                type="date"
-                value={expenseDate}
-                onChange={(e) => setExpenseDate(e.target.value)}
-              />
-            )}
-          </Field>
-        </FieldRow>
-        {paidBy === userId && accounts.length > 0 && (
-          <AccountField
-            label="Paid from"
-            value={payerAccount}
-            onChange={setPayerAccount}
-            accounts={accounts}
-            currency={currency}
-          />
-        )}
-        <fieldset className={s.fieldset}>
-          <legend className={s.legend}>How should it be split?</legend>
-          <Stack gap={3}>
-            <Segmented
-              label="Split mode"
-              options={splitModes}
-              value={mode}
-              onChange={setMode}
-            />
-            <ChipRow label="Participants">
-              {members.map((m) => (
-                <Chip
-                  key={m.id}
-                  selected={selected.includes(m.id)}
-                  onClick={() => toggle(m.id)}
-                  icon={<Avatar name={m.name} size={20} />}
-                >
-                  {m.name}
-                </Chip>
-              ))}
-            </ChipRow>
-            {mode !== "EQUAL" && (
-              <Stack gap={2} as="ul" className={s.shares}>
-                {members
-                  .filter((m) => selected.includes(m.id))
-                  .map((m) => (
-                    <li key={m.id} className={s.shareRow}>
-                      <Avatar name={m.name} size={28} />
-                      <span className={s.shareName}>{m.name}</span>
-                      <Input
-                        aria-label={`${mode} for ${m.name}`}
-                        value={values[m.id] || ""}
-                        onChange={(e) =>
-                          setValues({ ...values, [m.id]: e.target.value })
-                        }
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step={mode === "EXACT" ? "0.01" : "1"}
-                        placeholder={unit}
-                        className={s.shareInput}
-                      />
-                    </li>
-                  ))}
-              </Stack>
-            )}
-          </Stack>
-        </fieldset>
-        <Field label="Category" optional>
-          {(a) => (
-            <Select
-              {...a}
-              name="category_id"
-              defaultValue={prefill?.category || ""}
-            >
-              <option value="">No category</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Notes" optional>
-          {(a) => (
-            <Textarea
-              {...a}
-              name="notes"
-              placeholder="Optional details"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          )}
-        </Field>
-        <FormActions
-          error={error}
-          primary={
-            <Button
-              variant="primary"
-              type="submit"
-              loading={busy}
-              disabled={!selected.length}
-            >
-              Save expense
-            </Button>
-          }
-          secondary={
-            <Button type="button" onClick={onCancel}>
-              Cancel
-            </Button>
-          }
+        <ExpenseFields
+          draft={draft}
+          members={members}
+          accounts={accounts}
+          userId={userId}
+          categories={categories}
+          submitLabel="Save expense"
+          onCancel={onCancel}
         />
       </Stack>
     </form>
@@ -569,7 +332,7 @@ function SettleForm({
           setToUser(m.data[1].id);
         }
       })
-      .catch((cause) => setError(errorText(cause, "Could not load group.")));
+      .catch((cause) => setError(errorMessage(cause, "Could not load group.")));
   }, [groupId]);
 
   useEffect(() => {
@@ -624,7 +387,7 @@ function SettleForm({
         });
       onDone();
     } catch (x) {
-      setError(errorText(x, "Could not record settlement."));
+      setError(errorMessage(x, "Could not record settlement."));
     } finally {
       setBusy(false);
     }
@@ -716,7 +479,7 @@ function SettleForm({
           )}
         </Field>
         {(fromUser === userId || toUser === userId) && accounts.length > 0 && (
-          <AccountField
+          <AccountSelect
             label={fromUser === userId ? "Paid from" : "Received into"}
             value={fromAccount}
             onChange={setFromAccount}
@@ -779,7 +542,7 @@ function GroupForm({
       });
       onDone();
     } catch (x) {
-      setError(errorText(x, "Could not create the group."));
+      setError(errorMessage(x, "Could not create the group."));
     } finally {
       setBusy(false);
     }
@@ -812,7 +575,7 @@ function GroupForm({
           <Field label="Currency">
             {(a) => (
               <Select {...a} name="currency" defaultValue="NPR">
-                {["NPR", "USD", "EUR", "GBP", "INR", "AUD", "CAD"].map((c) => (
+                {CURRENCIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </Select>

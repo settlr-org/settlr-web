@@ -140,7 +140,7 @@ export function Sheet({
         onChange={markDirty}
       >
         <div className={s.sheetHead}>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className={s.sheetHeadText}>
             <h2 className={s.sheetTitle} id={titleId}>
               {title}
             </h2>
@@ -195,7 +195,7 @@ export function Dialog({
         onChange={markDirty}
       >
         <div className={s.sheetHead}>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className={s.sheetHeadText}>
             <h2 className={s.sheetTitle} id={titleId}>
               {title}
             </h2>
@@ -256,7 +256,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           description={pending.description}
           onClose={() => close(false)}
           actions={
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className={s.confirmActions}>
               <Button full onClick={() => close(false)}>
                 Cancel
               </Button>
@@ -272,7 +272,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           }
         >
           {pending.requireText && (
-            <label style={{ display: "block", font: "var(--ui-meta)" }}>
+            <label className={s.confirmLabel}>
               Type {pending.requireText} to confirm
               <Input
                 value={typed}
@@ -281,7 +281,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 autoCapitalize="characters"
                 spellCheck={false}
                 data-autofocus
-                style={{ marginTop: 6 }}
+                className={s.confirmInput}
               />
             </label>
           )}

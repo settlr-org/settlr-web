@@ -91,7 +91,7 @@
 }
 .link {
   color: var(--st-primary);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
   text-decoration: none;
   border-radius: var(--ui-radius-sm);
 }
@@ -155,7 +155,7 @@
   justify-content: center;
   background: var(--st-brand-soft);
   color: var(--st-primary);
-  font-size: 25px;
+  font: var(--ui-glyph-lg);
   margin-bottom: var(--ui-space-4);
 }
 .sealPositive {
@@ -205,12 +205,11 @@
     justify-content: flex-start;
   }
   .title {
-    font-size: 26px;
-    line-height: 30px;
+    font: var(--ui-display-compact);
   }
   .seal {
     width: 48px;
     height: 48px;
-    font-size: 20px;
+    font: var(--ui-glyph-md);
   }
 }

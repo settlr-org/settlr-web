@@ -12,6 +12,7 @@ export {
   formatAmount,
   Stat,
   Avatar,
+  IconTile,
   Badge,
   ListRow,
   List,

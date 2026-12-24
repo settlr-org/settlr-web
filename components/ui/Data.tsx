@@ -125,14 +125,43 @@ export function Avatar({
     <span
       className={cx(
         s.avatar,
+        size < 32 && s.avatarSm,
+        size >= 48 && s.avatarLg,
         tone === "warm" && s.avatarWarm,
         tone === "brand" && s.avatarBrand,
         className,
       )}
-      style={{ width: size, height: size, fontSize: Math.round(size / 2.7) }}
+      style={{ width: size, height: size }}
       aria-hidden={src ? undefined : true}
     >
       {src ? <img src={src} alt={name} /> : initials}
+    </span>
+  );
+}
+
+/** A 40px tile holding one icon: the leading slot of a row without an avatar. */
+export function IconTile({
+  icon,
+  tone = "brand",
+  className,
+}: {
+  icon: ReactNode;
+  tone?: "brand" | "muted" | "positive" | "negative" | "warning";
+  className?: string;
+}) {
+  return (
+    <span
+      className={cx(
+        s.tile,
+        tone === "muted" && s.tileMuted,
+        tone === "positive" && s.tilePositive,
+        tone === "negative" && s.tileNegative,
+        tone === "warning" && s.tileWarning,
+        className,
+      )}
+      aria-hidden
+    >
+      {icon}
     </span>
   );
 }
@@ -318,7 +347,7 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
           <Skeleton width={36} height={36} circle />
           <span className={s.rowBody}>
             <Skeleton width="55%" height={14} />
-            <Skeleton width="35%" height={12} className="mt-1" />
+            <Skeleton width="35%" height={12} className={s.skeletonGap} />
           </span>
           <Skeleton width={72} height={16} />
         </div>

@@ -5,15 +5,14 @@
   min-width: 0;
 }
 .label {
-  font: var(--ui-meta);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
   color: var(--st-ink);
   display: flex;
   justify-content: space-between;
   gap: var(--ui-space-2);
 }
 .optional {
-  font-weight: 400;
+  font: var(--ui-meta);
   color: var(--ui-muted-strong);
 }
 .hint {
@@ -85,9 +84,8 @@ select.control {
 }
 .amountInput {
   padding-left: 56px;
-  font-family: var(--ui-font-data);
+  font: var(--ui-data-input);
   font-variant-numeric: tabular-nums;
-  font-size: 20px;
   min-height: 52px;
 }
 .checkbox {

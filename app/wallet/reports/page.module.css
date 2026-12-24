@@ -19,7 +19,7 @@
 }
 .note a {
   color: inherit;
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .charts {
   display: grid;
@@ -55,10 +55,11 @@
   text-transform: uppercase;
   color: var(--ui-muted-strong);
 }
-.byAccount th[scope="row"],
 .byAccount th:first-child {
   text-align: left;
-  font-weight: 600;
+}
+.byAccount th[scope="row"] {
+  font: var(--ui-meta-strong);
 }
 .byAccount th[scope="row"] small {
   font: var(--ui-caption);

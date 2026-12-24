@@ -23,6 +23,7 @@ import {
   Skeleton,
   Stack,
   Textarea,
+  formatAmount,
   useConfirm,
   useLink,
 } from "../ui";
@@ -35,7 +36,6 @@ import {
   dateTimeInput,
   evaluateExpression,
   FetchedRates,
-  formatMoney,
   minorToInput,
   Page,
   parseAmount,
@@ -547,7 +547,7 @@ export function TransactionEditor({
           <LockOutlined aria-hidden="true" />
           <span>
             {original.title || "This booking"} ·{" "}
-            {formatMoney(original.amount, original.currency)}. Change the
+            {formatAmount(original.amount, original.currency)}. Change the
             amount, date or account on the loan record instead.
           </span>
         </p>

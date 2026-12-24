@@ -16,7 +16,7 @@
 }
 .note a {
   color: inherit;
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .toolbar {
   display: flex;
@@ -36,5 +36,5 @@
 }
 .footnote a {
   color: var(--st-primary);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }

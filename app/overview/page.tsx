@@ -161,12 +161,13 @@ export default function Overview() {
       });
     }
     setAdding("expense");
-  }, [searchParams]);
+    // Drop the query string at once so a reload does not reopen the sheet.
+    router.replace("/overview");
+  }, [searchParams, router]);
 
   const closeAdd = () => {
     setAdding(undefined);
     setPrefill(undefined);
-    if (searchParams.get("add")) router.replace("/overview");
   };
   const refreshWallet = () => {
     void reloadWallet();

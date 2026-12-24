@@ -12,8 +12,7 @@
   gap: var(--ui-space-2);
 }
 .statValue {
-  font: var(--ui-title);
-  font-family: var(--ui-font-data);
+  font: var(--ui-data-title);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -23,19 +22,17 @@
   color: var(--ui-muted-strong);
 }
 .amount {
-  font-family: var(--ui-font-data);
+  font: var(--ui-data);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .amountTitle {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 500;
+  font: var(--ui-data-title);
+  font-variant-numeric: tabular-nums;
 }
 .amountDisplay {
-  font-size: clamp(24px, 1.6vw + 14px, 32px);
-  line-height: 1.15;
-  font-weight: 500;
+  font: var(--ui-data-display);
+  font-variant-numeric: tabular-nums;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -82,8 +79,7 @@
   min-width: 0;
 }
 .rowTitle {
-  font: var(--ui-body);
-  font-weight: 600;
+  font: var(--ui-body-strong);
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -117,6 +113,35 @@
 .list > li + li {
   border-top: 1px solid var(--st-divider);
 }
+/* IconTile: the 40px glyph tile a row leads with when it has no avatar. */
+.tile {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph-md);
+}
+.tileMuted {
+  background: var(--st-surface-muted);
+  color: var(--ui-muted-strong);
+}
+.tilePositive {
+  background: var(--st-positive-soft);
+  color: var(--st-positive);
+}
+.tileNegative {
+  background: var(--st-negative-soft);
+  color: var(--st-negative);
+}
+.tileWarning {
+  background: var(--st-warning-soft);
+  color: var(--st-warning);
+}
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -125,10 +150,15 @@
   border-radius: 50%;
   background: var(--st-avatar-cool);
   color: var(--st-band);
-  font: var(--ui-caption);
-  font-size: 13px;
+  font: var(--ui-initials);
   overflow: hidden;
   text-transform: uppercase;
+}
+.avatarSm {
+  font: var(--ui-initials-sm);
+}
+.avatarLg {
+  font: var(--ui-initials-lg);
 }
 .avatarWarm {
   background: var(--st-avatar-warm);
@@ -204,6 +234,9 @@
 .skeletonCircle {
   border-radius: 50%;
 }
+.skeletonGap {
+  margin-top: var(--ui-space-1);
+}
 @keyframes shimmer {
   from {
     background-position: 200% 0;
@@ -234,7 +267,7 @@
   justify-content: center;
   background: var(--st-brand-soft);
   color: var(--st-primary);
-  font-size: 22px;
+  font: var(--ui-glyph-lg);
 }
 .stateIconError {
   background: var(--st-negative-soft);
@@ -267,4 +300,22 @@
 }
 .inlineError button {
   margin-left: auto;
+}
+
+/* On phones a row whose trailing part holds buttons wraps them under the text
+   instead of squeezing the title to a few letters. */
+@media (max-width: 767px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .rowBody {
+    flex-basis: 0;
+    min-width: 40%;
+  }
+  .rowTrailing:has(button, a) {
+    flex-basis: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: var(--ui-space-2);
+  }
 }

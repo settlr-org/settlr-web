@@ -7,8 +7,7 @@
   padding: 0 var(--ui-space-4);
   border: 1px solid transparent;
   border-radius: var(--ui-radius-pill);
-  font: var(--ui-body);
-  font-weight: 600;
+  font: var(--ui-body-strong);
   color: var(--st-ink);
   background: var(--st-surface-muted);
   text-decoration: none;
@@ -67,8 +66,7 @@
 .sm {
   min-height: var(--ui-control-sm);
   padding: 0 var(--ui-space-3);
-  font: var(--ui-meta);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .lg {
   min-height: 52px;

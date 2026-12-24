@@ -14,29 +14,28 @@
 .tileMd {
   width: 40px;
   height: 40px;
-  font-size: 18px;
+  font: var(--ui-glyph-md);
 }
 .tileSm {
   width: 28px;
   height: 28px;
-  font-size: 14px;
+  font: var(--ui-glyph-sm);
 }
 
 /* ScaledAmount: a headline figure that steps down when very long. */
 .scaled {
-  font: var(--ui-title);
-  font-family: var(--ui-font-data);
+  font: var(--ui-data-title);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 .scaled[data-amount-scale="long"] {
-  font-size: 18px;
-  line-height: 24px;
+  font: var(--ui-data-heading);
+  font-variant-numeric: tabular-nums;
 }
 .scaled[data-amount-scale="huge"] {
-  font-size: 15px;
-  line-height: 20px;
+  font: var(--ui-data-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Summary cards */
@@ -84,8 +83,7 @@
   flex: none;
 }
 .share {
-  font: var(--ui-caption);
-  font-weight: 400;
+  font: var(--ui-caption-regular);
   color: var(--ui-muted-strong);
 }
 
@@ -114,8 +112,7 @@
 
 /* Pickers */
 .pickerLabel {
-  font: var(--ui-meta);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .swatches {
   display: flex;
@@ -157,9 +154,8 @@
 
 /* Amount entry */
 .amountLarge {
-  font-family: var(--ui-font-data);
+  font: var(--ui-data-input);
   font-variant-numeric: tabular-nums;
-  font-size: 22px;
   min-height: 52px;
 }
 
@@ -204,7 +200,7 @@
 }
 .note a {
   color: inherit;
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .otherActions {
   display: flex;
@@ -213,11 +209,6 @@
 }
 
 /* Settings */
-.rateForm {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--ui-space-3);
-}
 .toolbar {
   display: flex;
   flex-wrap: wrap;

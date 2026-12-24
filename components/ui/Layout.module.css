@@ -100,8 +100,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ui-space-1);
-  font: var(--ui-meta);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
   color: var(--st-primary);
   text-decoration: none;
   margin-bottom: var(--ui-space-2);
@@ -140,7 +139,6 @@
     padding: var(--ui-space-5);
   }
   .title {
-    font-size: 26px;
-    line-height: 30px;
+    font: var(--ui-display-compact);
   }
 }

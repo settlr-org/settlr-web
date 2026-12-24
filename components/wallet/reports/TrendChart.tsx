@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BarChartOutlined } from "@ant-design/icons";
-import { Card, EmptyState, Section, Segmented } from "../../ui";
+import { Card, EmptyState, formatAmount, Section, Segmented } from "../../ui";
 import {
   barLayout,
   bucketLabel,
@@ -9,7 +9,6 @@ import {
   type Bucket,
   type TrendBucket,
 } from "../../../lib/reports";
-import { formatMoney } from "../../../lib/wallet";
 
 const H = 240;
 const PAD = { l: 44, r: 8, t: 8, b: 26 };
@@ -50,7 +49,7 @@ export function TrendChart({
   );
   const label = (b: TrendBucket) => bucketLabel(b.start, bucket);
   const text = (b: TrendBucket) =>
-    `${label(b)}: income ${formatMoney(b.income, currency)}, spent ${formatMoney(b.expense, currency)}, net ${formatMoney(b.net, currency, { sign: "auto" })}`;
+    `${label(b)}: income ${formatAmount(b.income, currency)}, spent ${formatAmount(b.expense, currency)}, net ${formatAmount(b.net, currency, { sign: "auto" })}`;
   const line = layout.bars
     .map(
       (g, i) =>
@@ -203,9 +202,9 @@ export function TrendChart({
                   {buckets.map((b) => (
                     <tr key={b.start}>
                       <th scope="row">{label(b)}</th>
-                      <td>{formatMoney(b.income, currency)}</td>
-                      <td>{formatMoney(b.expense, currency)}</td>
-                      <td>{formatMoney(b.net, currency)}</td>
+                      <td>{formatAmount(b.income, currency)}</td>
+                      <td>{formatAmount(b.expense, currency)}</td>
+                      <td>{formatAmount(b.net, currency)}</td>
                     </tr>
                   ))}
                 </tbody>

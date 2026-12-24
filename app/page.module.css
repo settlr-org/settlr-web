@@ -37,9 +37,7 @@
   margin: 0;
 }
 .headline {
-  font: var(--ui-display);
-  font-size: 48px;
-  line-height: 52px;
+  font: var(--ui-display-hero);
   letter-spacing: -0.02em;
   margin: 0;
 }
@@ -48,9 +46,7 @@
   color: var(--st-primary);
 }
 .lede {
-  font: var(--ui-body);
-  font-size: 18px;
-  line-height: 28px;
+  font: var(--ui-lede);
   color: var(--ui-muted-strong);
   max-width: 48ch;
   margin: 0;
@@ -82,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font: var(--ui-glyph-md);
 }
 .promise h2 {
   font: var(--ui-heading);
@@ -126,13 +122,8 @@
   .hero {
     padding: var(--ui-space-6) var(--ui-space-4) var(--ui-space-5);
   }
-  .headline {
-    font-size: 34px;
-    line-height: 38px;
-  }
   .lede {
-    font-size: 16px;
-    line-height: 24px;
+    font: var(--ui-body);
   }
   .promises {
     padding: 0 var(--ui-space-4) var(--ui-space-6);

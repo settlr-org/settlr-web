@@ -11,6 +11,7 @@ import {
   ErrorState,
   Field,
   FormActions,
+  IconTile,
   InlineError,
   List,
   ListRow,
@@ -178,11 +179,7 @@ export default function Invitations() {
                   {received.map((invite) => (
                     <li key={invite.id}>
                       <ListRow
-                        leading={
-                          <span className={s.cover} aria-hidden>
-                            <MailOutlined />
-                          </span>
-                        }
+                        leading={<IconTile icon={<MailOutlined />} />}
                         title={invite.group_name}
                         meta={`${
                           invite.inviter_name

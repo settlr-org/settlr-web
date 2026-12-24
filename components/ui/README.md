@@ -9,7 +9,14 @@ uses that. See `settlr-design/docs/LAYOUT_SPEC.md` for when to use what.
 Import everything from `components/ui`:
 
 ```tsx
-import { PageHeader, Section, Card, ListRow, Amount, Button } from "../../components/ui";
+import {
+  PageHeader,
+  Section,
+  Card,
+  ListRow,
+  Amount,
+  Button,
+} from "../../components/ui";
 ```
 
 ## Layout
@@ -33,6 +40,9 @@ import { PageHeader, Section, Card, ListRow, Amount, Button } from "../../compon
   inside `<List><li>…</li></List>`. `leading` is an `Avatar` or an icon;
   `trailing` is an `Amount` and/or a `Badge`.
 - `Avatar({ name, src?, size?, tone? })`, `Badge({ tone?, children })`.
+- `IconTile({ icon, tone?: "brand"|"muted"|"positive"|"negative"|"warning" })`:
+  the 40px tile for a row's `leading` slot when there is no person to show
+  (a group, an event, a notification). Pages do not draw their own.
 - `Progress({ value, max?, label })`: warns at 80 %, over at 100 %.
 - `Skeleton({ width?, height?, circle? })` and `SkeletonRows({ count? })` for loading.
 - `EmptyState({ icon?, title, text?, action? })`, `ErrorState({ title?, message, retry?, back? })`,
@@ -44,10 +54,14 @@ import { PageHeader, Section, Card, ListRow, Amount, Button } from "../../compon
   One primary per view. `loading` disables and shows a spinner.
 - `IconButton({ label, icon, variant?, size?, href? })`: `label` is required.
 - `Chip({ selected, onClick, children, icon?, count? })` in a `ChipRow({ label })` for filters.
-- `Tabs({ tabs: [{id,label,count?}], value, onChange, label })`: views of one page.
+- `Tabs({ tabs: [{id,label,count?}], value, onChange, label, panelId? })`: views of one page.
+  With `panelId`, every tab gets `aria-controls={panelId}` and the id
+  `${panelId}-tab-${tab.id}`; give the panel `id={panelId}` and
+  `aria-labelledby={`${panelId}-tab-${value}`}`.
 - `Segmented({ options, value, onChange, label })`: a mode picker inside a form.
 - `Switch({ checked, onChange, label, description? })`.
 - `Menu({ trigger: (props) => <IconButton {...props} …/>, items: [{label,onSelect|href,icon?,danger?} | "separator"], label })`.
+  Escape and choosing an item close it and return focus to the trigger.
 
 ## Forms
 

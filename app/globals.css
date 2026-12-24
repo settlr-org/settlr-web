@@ -1,34 +1,9 @@
 :root {
-  /* Colour tokens (--st-<key>) come from theme/theme.json via app/theme.generated.css.
+  /* Colour tokens (--st-<key>) come from theme/theme.json via app/theme.generated.css;
+     type, spacing and radius scales from components/ui/tokens.css.
      Never write colour literals here: add a token to theme.json instead. */
-  --st-radius-sm: 8px;
-  --st-radius-md: 14px;
-  --st-radius-lg: 22px;
-  --st-shadow: 0 14px 34px var(--st-shadow-color);
-  --st-font-sans: var(--font-dm-sans), system-ui, sans-serif;
-  --st-font-display: var(--font-fraunces), Georgia, serif;
-  --st-font-data: var(--font-dm-mono), ui-monospace, monospace;
-
-  /* Legacy aliases — keep workspace code stable while deriving from tokens */
-  --bg: var(--st-canvas);
-  --paper: var(--st-surface);
-  --paper-2: var(--st-surface-muted);
-  --ink: var(--st-ink);
-  --forest: var(--st-band);
-  --muted: var(--st-muted);
-  --line: var(--st-border);
-  --brand: var(--st-primary);
-  --brand-strong: var(--st-primary-strong);
-  --brand-soft: var(--st-brand-soft);
-  --on-brand: var(--st-on-brand);
+  /* Kept for test/web-matrix.test.ts; nothing in the app reads it. */
   --accent: var(--st-accent);
-  --warning: var(--st-warning);
-  --positive: var(--st-positive);
-  --danger: var(--st-negative);
-  /* Text-safe variants for tinted surfaces (keep WCAG AA 4.5:1 on paper-2 / soft tints) */
-  --muted-strong: color-mix(in srgb, var(--muted) 80%, var(--ink));
-  --danger-strong: color-mix(in srgb, var(--danger) 85%, var(--ink));
-  --shadow: var(--st-shadow);
   color-scheme: light;
 }
 
@@ -51,14 +26,14 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--st-canvas);
+  color: var(--st-ink);
 }
 body,
 button,
 input,
 select {
-  font-family: var(--st-font-sans);
+  font-family: var(--ui-font-sans);
 }
 button,
 input,
@@ -80,7 +55,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--brand) 54%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--st-primary) 54%, transparent);
   outline-offset: 3px;
 }
 button:disabled {
@@ -110,7 +85,7 @@ p {
 .donut-layout {
   display: grid;
   grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-  gap: 16px 24px;
+  gap: var(--ui-space-4) var(--ui-space-5);
   align-items: center;
 }
 @media (max-width: 720px) {
@@ -132,7 +107,7 @@ p {
   height: 100%;
 }
 .donut-slice {
-  stroke: var(--paper);
+  stroke: var(--st-surface);
   stroke-width: 2;
   cursor: pointer;
 }
@@ -149,13 +124,18 @@ p {
   pointer-events: none;
 }
 .donut-centre span {
-  font-size: 12px;
-  color: var(--muted-strong);
+  font: var(--ui-caption-regular);
+  color: var(--ui-muted-strong);
 }
 .donut-centre strong {
-  font-family: var(--st-font-display);
-  font-size: calc(15px * var(--amount-k, 1));
+  font: var(--ui-data-meta);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.donut-centre strong[data-amount-scale="long"],
+.donut-centre strong[data-amount-scale="huge"] {
+  font: var(--ui-data-caption);
+  font-variant-numeric: tabular-nums;
 }
 .legend {
   list-style: none;
@@ -171,14 +151,14 @@ p {
   gap: 10px;
   width: 100%;
   min-height: 48px;
-  padding: 8px 4px;
+  padding: var(--ui-space-2) var(--ui-space-1);
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--st-ink);
   text-align: left;
 }
 .legend-row:hover {
-  background: var(--paper-2);
+  background: var(--st-surface-muted);
 }
 .legend-swatch {
   flex: 0 0 12px;
@@ -189,20 +169,19 @@ p {
 .legend-name {
   flex: 1 1 auto;
   min-width: 0;
-  font-weight: 700;
-  font-size: 13px;
+  font: var(--ui-meta-strong);
   overflow-wrap: anywhere;
 }
 .legend-pct,
 .legend-count {
   flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--muted-strong);
+  font: var(--ui-caption-regular);
+  color: var(--ui-muted-strong);
 }
 .legend-amount {
   flex: 0 1 auto;
-  font-family: var(--st-font-data);
-  font-size: 13px;
+  font: var(--ui-data-meta);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -211,12 +190,12 @@ p {
 }
 .trend-key {
   display: flex;
-  gap: 16px;
-  margin: 0 0 8px;
+  gap: var(--ui-space-4);
+  margin: 0 0 var(--ui-space-2);
   padding: 0;
   list-style: none;
-  font-size: 12px;
-  color: var(--muted-strong);
+  font: var(--ui-caption-regular);
+  color: var(--ui-muted-strong);
 }
 .trend-key i {
   display: inline-block;
@@ -226,13 +205,13 @@ p {
   border-radius: 3px;
 }
 .key-income {
-  background: var(--positive);
+  background: var(--st-positive);
 }
 .key-expense {
-  background: var(--danger);
+  background: var(--st-negative);
 }
 .key-net {
-  background: var(--ink);
+  background: var(--st-ink);
   height: 3px !important;
 }
 .trend-wrap {
@@ -244,10 +223,9 @@ p {
   overflow: visible;
 }
 .trend-axis {
-  font-size: 12px;
-  fill: var(--muted-strong);
-  font-family: var(--st-font-data);
+  font: var(--ui-data-caption);
   font-variant-numeric: tabular-nums;
+  fill: var(--ui-muted-strong);
 }
 .trend-grid {
   stroke: var(--st-divider);
@@ -261,20 +239,20 @@ p {
   fill: transparent;
 }
 .bar-income {
-  fill: var(--positive);
+  fill: var(--st-positive);
 }
 .bar-expense {
-  fill: var(--danger);
+  fill: var(--st-negative);
 }
 .trend-net {
   fill: none;
-  stroke: var(--ink);
+  stroke: var(--st-ink);
   stroke-width: 2;
   stroke-linejoin: round;
 }
 .trend-net-dot {
-  fill: var(--paper);
-  stroke: var(--ink);
+  fill: var(--st-surface);
+  stroke: var(--st-ink);
   stroke-width: 1.5;
 }
 .trend-bucket {
@@ -282,16 +260,16 @@ p {
 }
 .trend-bucket:focus-visible .trend-hit,
 .trend-bucket.is-active .trend-hit {
-  fill: var(--brand-soft);
-  stroke: var(--brand);
+  fill: var(--st-brand-soft);
+  stroke: var(--st-primary);
   stroke-width: 2;
   rx: 4;
 }
 .trend-tip {
   min-height: 20px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--muted-strong);
+  margin-top: var(--ui-space-2);
+  font: var(--ui-caption-regular);
+  color: var(--ui-muted-strong);
   font-variant-numeric: tabular-nums;
 }
 

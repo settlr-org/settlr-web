@@ -23,6 +23,7 @@ import {
   Select,
   Sheet,
   Stack,
+  formatAmount,
   useConfirm,
 } from "../ui";
 import { apiFetch, ApiError } from "../../lib/api";
@@ -30,7 +31,6 @@ import {
   Account,
   convertMinor,
   dateTimeInput,
-  formatMoney,
   minorToInput,
   Page,
   parseAmount,
@@ -127,7 +127,7 @@ export function PayDialog({
       if (rate) {
         setAmountText(minorToInput(convertMinor(item.amount, rate.rate)));
         setRateNote(
-          `Converted from ${formatMoney(item.amount, item.currency)} (${rate.source === "override" ? "your rate" : "fetched rate"}).`,
+          `Converted from ${formatAmount(item.amount, item.currency)} (${rate.source === "override" ? "your rate" : "fetched rate"}).`,
         );
       } else
         setRateNote(

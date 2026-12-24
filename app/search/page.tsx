@@ -29,6 +29,7 @@ import {
   Card,
   EmptyState,
   Field,
+  formatAmount,
   InlineError,
   Input,
   List,
@@ -51,7 +52,6 @@ import {
   searchCount,
   type SearchResults,
 } from "../../lib/search";
-import { formatMoney } from "../../lib/wallet";
 import s from "./page.module.css";
 
 const MIN_LENGTH = "Enter at least two characters.";
@@ -310,7 +310,7 @@ export default function Search() {
                       meta={`${l.type === "LEND" ? "Lent" : "Borrowed"} · ${
                         l.paid_off
                           ? "paid off"
-                          : `${formatMoney(l.remaining, l.currency)} left`
+                          : `${formatAmount(l.remaining, l.currency)} left`
                       }`}
                       trailing={
                         l.paid_off ? (

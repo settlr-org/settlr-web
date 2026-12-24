@@ -1,0 +1,13 @@
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.legend {
+  font: var(--ui-meta);
+  font: var(--ui-body-strong);
+  color: var(--st-ink);
+  padding: 0;
+  margin-bottom: var(--ui-space-2);
+}

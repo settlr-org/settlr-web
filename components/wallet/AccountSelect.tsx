@@ -31,6 +31,7 @@ export function AccountSelect({
   name,
   hint,
   currency,
+  optional,
 }: {
   label: string;
   value: string;
@@ -40,10 +41,11 @@ export function AccountSelect({
   hint?: string;
   /** Payment currency: accounts in other currencies are marked. */
   currency?: string;
+  optional?: boolean;
 }) {
   const options = accounts.filter((a) => !a.archived || a.id === value);
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} optional={optional}>
       {(a) => (
         <Select
           {...a}

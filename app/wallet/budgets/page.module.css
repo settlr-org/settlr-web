@@ -23,7 +23,7 @@
 }
 .note a {
   color: inherit;
-  font-weight: 600;
+  font: var(--ui-meta-strong);
 }
 .budget {
   display: flex;

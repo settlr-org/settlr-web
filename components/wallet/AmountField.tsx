@@ -1,9 +1,8 @@
 "use client";
 import { useId } from "react";
-import { Field, Input } from "../ui";
+import { Field, formatAmount, Input } from "../ui";
 import {
   evaluateExpression,
-  formatMoney,
   isExpression,
   parseAmount,
 } from "../../lib/wallet";
@@ -41,7 +40,7 @@ export function AmountField({
       hint={
         <span aria-live="polite">
           {!invalid && isExpression(value) && minor
-            ? `= ${formatMoney(minor, currency)}`
+            ? `= ${formatAmount(minor, currency)}`
             : hint || "\u00a0"}
         </span>
       }

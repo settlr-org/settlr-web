@@ -11,6 +11,10 @@ import {
 } from "@ant-design/icons";
 import { useParams } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
+import {
+  ExpenseFields,
+  useExpenseDraft,
+} from "../../../components/ExpenseForm";
 import { useSession } from "../../../components/SessionProvider";
 import { PageTitle } from "../../../components/shell/AppShell";
 import {
@@ -20,12 +24,9 @@ import {
   Badge,
   Button,
   Card,
-  Chip,
-  ChipRow,
   EmptyState,
   ErrorState,
   Field,
-  FieldRow,
   FormActions,
   Grid,
   IconButton,
@@ -36,7 +37,6 @@ import {
   Menu,
   PageHeader,
   Section,
-  Segmented,
   Select,
   Sheet,
   Skeleton,
@@ -44,22 +44,19 @@ import {
   Stack,
   Stat,
   Tabs,
-  Textarea,
   formatAmount,
   useConfirm,
   useToast,
 } from "../../../components/ui";
 import { usePageData } from "../../../components/usePageData";
-import { useAccounts } from "../../../components/wallet/AccountSelect";
+import {
+  AccountSelect,
+  useAccounts,
+} from "../../../components/wallet/AccountSelect";
 import { apiDownload, apiFetch } from "../../../lib/api";
 import { formatDate } from "../../../lib/dates";
 import { plural } from "../../../lib/format";
-import {
-  SPLIT_MODES,
-  type SplitMode,
-  buildSplits,
-  toMinor,
-} from "../../../lib/splits";
+import { participantAmount } from "../../../lib/splits";
 import {
   type Debt,
   type Expense,
@@ -68,9 +65,7 @@ import {
   type Member,
   type Settlement,
   labelize,
-  todayISO,
 } from "../../../lib/types";
-import type { Account } from "../../../lib/wallet";
 import s from "./page.module.css";
 
 type GroupBalances = {
@@ -81,68 +76,6 @@ type Tab = "expenses" | "balances" | "settlements";
 type SheetKind = "expense" | "settle" | "member" | null;
 
 const splitLabel = (mode: string) => `${labelize(mode || "EQUAL")} split`;
-
-/** The signed-in user's part of an expense in minor units, when the splits are known. */
-function shareOf(expense: Expense, userId: string): number | null {
-  const splits = expense.splits;
-  if (!splits?.length) return null;
-  const mine = splits.find((split) => split.user_id === userId);
-  if (!mine) return 0;
-  switch (expense.split_mode) {
-    case "EXACT":
-      return mine.amount ?? null;
-    case "PERCENTAGE":
-      return mine.percentage == null
-        ? null
-        : Math.round((expense.amount * mine.percentage) / 100);
-    case "SHARES": {
-      const total = splits.reduce((n, split) => n + (split.shares ?? 0), 0);
-      return total && mine.shares != null
-        ? Math.round((expense.amount * mine.shares) / total)
-        : null;
-    }
-    default:
-      return Math.round(expense.amount / splits.length);
-  }
-}
-
-/** "Paid from" / "Received into": links a payment to one of the user's wallet accounts. */
-function AccountField({
-  label,
-  value,
-  onChange,
-  accounts,
-  currency,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onChange: (id: string) => void;
-  accounts: Account[];
-  currency: string;
-  hint?: string;
-}) {
-  const options = accounts.filter((a) => !a.archived || a.id === value);
-  return (
-    <Field label={label} hint={hint} optional>
-      {(a) => (
-        <Select
-          {...a}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">Not tracked in Wallet</option>
-          {options.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} · {account.currency}
-              {account.currency !== currency ? " (converted)" : ""}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
-}
 
 export default function GroupDetail() {
   const { id } = useParams<{ id: string }>();
@@ -442,7 +375,9 @@ export default function GroupDetail() {
                       {visibleExpenses.map((e) => {
                         const payer = names[e.paid_by] || "group member";
                         const paidByMe = e.paid_by === user?.id;
-                        const share = user ? shareOf(e, user.id) : null;
+                        const share = user
+                          ? participantAmount(e, user.id)
+                          : null;
                         return (
                           <li key={e.id}>
                             <ListRow
@@ -720,58 +655,24 @@ function ExpenseSheet({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<SplitMode>("EQUAL");
-  const [selected, setSelected] = useState<string[]>(members.map((m) => m.id));
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [currency, setCurrency] = useState(group.currency);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const accounts = useAccounts();
-  const [paidBy, setPaidBy] = useState(userId);
-  const [payerAccount, setPayerAccount] = useState("");
+  const draft = useExpenseDraft({
+    userId,
+    currency: group.currency,
+    paidBy: userId,
+    participants: members.map((m) => m.id),
+  });
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const amount = toMinor(data.get("amount") as string | null);
-    const built = buildSplits(mode, selected, values, amount);
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/groups/${group.id}/expenses`, {
+    const saved = await draft.save((body) =>
+      apiFetch(`/api/v1/groups/${group.id}/expenses`, {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          description: data.get("description"),
-          amount,
-          currency: data.get("currency"),
-          paid_by: data.get("paid_by"),
-          category_id: data.get("category_id") || undefined,
-          notes: data.get("notes"),
-          expense_date: data.get("expense_date"),
-          split_mode: mode,
-          splits: built.splits,
-          ...(payerAccount && paidBy === userId
-            ? { payer_account_id: payerAccount }
-            : {}),
-        }),
-      });
-      onDone();
-    } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not save expense.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const toggle = (memberId: string) =>
-    setSelected((current) =>
-      current.includes(memberId)
-        ? current.filter((x) => x !== memberId)
-        : [...current, memberId],
+        body: JSON.stringify(body),
+      }),
     );
+    if (saved) onDone();
+  };
   return (
     <Sheet
       wide
@@ -781,154 +682,15 @@ function ExpenseSheet({
     >
       <form onSubmit={submit}>
         <Stack gap={4}>
-          <Field label="Description">
-            {(a) => (
-              <Input
-                {...a}
-                name="description"
-                required
-                placeholder="Dinner, rent, taxi…"
-                data-autofocus
-              />
-            )}
-          </Field>
-          <FieldRow>
-            <Field label="Amount">
-              {(a) => (
-                <AmountInput
-                  {...a}
-                  name="amount"
-                  currency={currency}
-                  required
-                  min="0.01"
-                />
-              )}
-            </Field>
-            <Field label="Currency">
-              {(a) => (
-                <Select
-                  {...a}
-                  name="currency"
-                  value={currency}
-                  onChange={(event) => setCurrency(event.target.value)}
-                >
-                  {Array.from(
-                    new Set([group.currency, "NPR", "USD", "EUR", "INR"]),
-                  ).map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          </FieldRow>
-          <FieldRow>
-            <Field label="Paid by">
-              {(a) => (
-                <Select
-                  {...a}
-                  name="paid_by"
-                  value={paidBy}
-                  onChange={(e) => setPaidBy(e.target.value)}
-                >
-                  {members.map((m) => (
-                    <option value={m.id} key={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label="Date">
-              {(a) => (
-                <Input
-                  {...a}
-                  name="expense_date"
-                  type="date"
-                  defaultValue={todayISO()}
-                />
-              )}
-            </Field>
-          </FieldRow>
-          {paidBy === userId && accounts.length > 0 && (
-            <AccountField
-              label="Paid from"
-              value={payerAccount}
-              onChange={setPayerAccount}
-              accounts={accounts}
-              currency={group.currency}
-            />
-          )}
-          <Segmented
-            label="How should it be split?"
-            value={mode}
-            onChange={setMode}
-            options={SPLIT_MODES.map((x) => ({ id: x, label: labelize(x) }))}
-          />
-          <ChipRow label="Participants">
-            {members.map((m) => (
-              <Chip
-                key={m.id}
-                selected={selected.includes(m.id)}
-                onClick={() => toggle(m.id)}
-              >
-                {m.name}
-              </Chip>
-            ))}
-          </ChipRow>
-          {mode !== "EQUAL" && selected.length > 0 && (
-            <Grid min="150px" gap={3}>
-              {members
-                .filter((m) => selected.includes(m.id))
-                .map((m) => (
-                  <Field key={m.id} label={m.name}>
-                    {(a) => (
-                      <Input
-                        {...a}
-                        aria-label={`${mode} for ${m.name}`}
-                        value={values[m.id] || ""}
-                        onChange={(e) =>
-                          setValues({ ...values, [m.id]: e.target.value })
-                        }
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step={mode === "EXACT" ? "0.01" : "1"}
-                        placeholder={
-                          mode === "EXACT"
-                            ? currency
-                            : mode === "PERCENTAGE"
-                              ? "%"
-                              : "shares"
-                        }
-                      />
-                    )}
-                  </Field>
-                ))}
-            </Grid>
-          )}
-          <Field label="Notes" optional>
-            {(a) => (
-              <Textarea {...a} name="notes" placeholder="Optional details" />
-            )}
-          </Field>
-          <FormActions
-            error={error}
-            primary={
-              <Button
-                variant="primary"
-                type="submit"
-                loading={busy}
-                disabled={!selected.length}
-                data-testid="expense-submit"
-              >
-                Save expense
-              </Button>
-            }
-            secondary={
-              <Button type="button" onClick={onClose}>
-                Cancel
-              </Button>
-            }
+          <ExpenseFields
+            draft={draft}
+            members={members}
+            accounts={accounts}
+            userId={userId}
+            autofocus
+            submitLabel="Save expense"
+            submitTestId="expense-submit"
+            onCancel={onClose}
           />
         </Stack>
       </form>
@@ -1090,12 +852,13 @@ function SettlementSheet({
             )}
           </Field>
           {mySide && accounts.length > 0 && (
-            <AccountField
+            <AccountSelect
               label={mySide === "payer" ? "Paid from" : "Received into"}
               value={account}
               onChange={setAccount}
               accounts={accounts}
               currency={group.currency}
+              optional
               hint={
                 mySide === "payer"
                   ? "Leaves this account; it is not counted as spending."

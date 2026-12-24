@@ -1,20 +1,4 @@
-.cover {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--ui-radius-sm);
-  background: var(--st-surface-muted);
-  color: var(--ui-muted-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-}
-/* An unread row: a brand-coloured edge and a brand tinted glyph. */
+/* An unread row: a brand-coloured edge (the tile is brand toned in the page). */
 .unread {
   box-shadow: inset var(--ui-space-1) 0 0 var(--st-notification-dot);
-}
-.unread .cover {
-  background: var(--st-brand-soft);
-  color: var(--st-primary-strong);
 }

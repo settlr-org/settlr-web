@@ -73,12 +73,15 @@ export function Tabs<T extends string>({
   value,
   onChange,
   label,
+  panelId,
   className,
 }: {
   tabs: TabItem<T>[];
   value: T;
   onChange: (id: T) => void;
   label: string;
+  /** Id of the panel the tabs switch; wires aria-controls and tab ids. */
+  panelId?: string;
   className?: string;
 }) {
   const refs = useRef<Map<T, HTMLButtonElement>>(new Map());
@@ -101,6 +104,8 @@ export function Tabs<T extends string>({
           }}
           type="button"
           role="tab"
+          id={panelId ? `${panelId}-tab-${tab.id}` : undefined}
+          aria-controls={panelId}
           className={s.tab}
           aria-selected={tab.id === value}
           tabIndex={tab.id === value ? 0 : -1}
@@ -183,15 +188,7 @@ export function Switch({
       <span>
         {label}
         {description && (
-          <span
-            style={{
-              display: "block",
-              font: "var(--ui-meta)",
-              color: "var(--ui-muted-strong)",
-            }}
-          >
-            {description}
-          </span>
+          <span className={s.switchDescription}>{description}</span>
         )}
       </span>
     </label>
@@ -231,13 +228,18 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  /** Closes and puts focus back on the trigger (Escape, choosing an item). */
+  const dismiss = () => {
+    setOpen(false);
+    root.current?.querySelector<HTMLElement>("[aria-haspopup=menu]")?.focus();
+  };
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") dismiss();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -286,7 +288,7 @@ export function Menu({
                     href={item.href}
                     role="menuitem"
                     className={cx(s.menuItem, item.danger && s.menuItemDanger)}
-                    onClick={() => setOpen(false)}
+                    onClick={dismiss}
                   >
                     {item.icon}
                     {item.label}
@@ -297,7 +299,7 @@ export function Menu({
                     role="menuitem"
                     className={cx(s.menuItem, item.danger && s.menuItemDanger)}
                     onClick={() => {
-                      setOpen(false);
+                      dismiss();
                       item.onSelect?.();
                     }}
                   >

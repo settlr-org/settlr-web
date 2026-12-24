@@ -60,6 +60,7 @@ import {
   labelize,
   todayISO,
 } from "../../../../lib/types";
+import { CURRENCIES } from "../../../../lib/wallet";
 import s from "./page.module.css";
 
 type Recurring = {
@@ -84,7 +85,6 @@ type Stats = {
   }[];
 };
 
-const CURRENCIES = ["NPR", "USD", "EUR", "GBP", "INR", "AUD", "CAD", "JPY"];
 const GROUP_TYPES = ["HOME", "TRIP", "COUPLE", "EVENT", "OTHER"];
 const roleTone = (role: string) =>
   role === "OWNER" ? "brand" : role === "ADMIN" ? "positive" : "neutral";

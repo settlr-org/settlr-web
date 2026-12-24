@@ -296,45 +296,6 @@ export const minorToInput = (minor: number) => String(Math.round(minor) / 100);
 export const HIDDEN_AMOUNT = "•••••";
 
 /**
- * Formats minor units with the currency code (design rule: always show the
- * code). `sign` adds an explicit "+ " / "− " prefix; "auto" signs negatives only.
- */
-export function formatMoney(
-  minor: number,
-  currency = "NPR",
-  options: { sign?: "+" | "-" | "auto" | "always"; hidden?: boolean } = {},
-): string {
-  if (options.hidden) return `${currency} ${HIDDEN_AMOUNT}`;
-  let body: string;
-  try {
-    body = new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      currencyDisplay: "code",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(Math.abs(minor) / 100);
-  } catch {
-    body = `${currency} ${(Math.abs(minor) / 100).toFixed(2)}`;
-  }
-  const sign =
-    options.sign === "+"
-      ? "+ "
-      : options.sign === "-"
-        ? "− "
-        : options.sign === "always"
-          ? minor < 0
-            ? "− "
-            : minor > 0
-              ? "+ "
-              : ""
-          : minor < 0
-            ? "− "
-            : "";
-  return `${sign}${body}`;
-}
-
-/**
  * How much to shrink a formatted amount so it fits its card: "NPR 13,300.00"
  * is normal, "EUR 999,999,999.99" long, "NPR 170,020,528,475.20" huge.
  */

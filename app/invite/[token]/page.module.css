@@ -14,7 +14,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font: var(--ui-glyph-lg);
 }
 .copy {
   margin: 0;

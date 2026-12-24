@@ -363,7 +363,9 @@ describe("seal sizing — app/globals.css:2650", () => {
   it("verification seal shrinks on phones", () => {
     const mobileSection = authCss.slice(authCss.indexOf("@media"));
     expect(mobileSection).toMatch(/\.seal\s*\{[^}]*width:\s*48px/);
-    expect(mobileSection).toMatch(/\.seal\s*\{[^}]*font-size:\s*20px/);
+    expect(mobileSection).toMatch(
+      /\.seal\s*\{[^}]*font:\s*var\(--ui-glyph-md\)/,
+    );
   });
 
   it("seal uses brand-soft background and brand color", () => {

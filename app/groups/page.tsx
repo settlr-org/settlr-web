@@ -22,6 +22,7 @@ import {
   Field,
   FieldRow,
   FormActions,
+  IconTile,
   Input,
   List,
   ListRow,
@@ -37,6 +38,7 @@ import { usePageData } from "../../components/usePageData";
 import { apiFetch, readApiCache } from "../../lib/api";
 import { plural } from "../../lib/format";
 import { type Balance, type Group } from "../../lib/types";
+import { CURRENCIES } from "../../lib/wallet";
 import s from "./page.module.css";
 
 const types: { id: string; label: string; icon: typeof HomeOutlined }[] = [
@@ -204,11 +206,7 @@ export default function Groups() {
                 <li key={g.id}>
                   <ListRow
                     href={`/groups/${g.id}`}
-                    leading={
-                      <span className={s.cover} aria-hidden>
-                        <Icon />
-                      </span>
-                    }
+                    leading={<IconTile icon={<Icon />} />}
                     title={g.name}
                     meta={`${type.label} · ${g.currency}${g.description ? ` · ${g.description}` : ""}`}
                     trailing={
@@ -283,11 +281,9 @@ export default function Groups() {
                 <Field label="Currency">
                   {(a) => (
                     <Select {...a} name="currency" defaultValue="NPR">
-                      {["NPR", "USD", "EUR", "GBP", "INR", "AUD", "CAD"].map(
-                        (c) => (
-                          <option key={c}>{c}</option>
-                        ),
-                      )}
+                      {CURRENCIES.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
                     </Select>
                   )}
                 </Field>

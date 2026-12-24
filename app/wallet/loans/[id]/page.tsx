@@ -15,6 +15,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  formatAmount,
   Grid,
   IconButton,
   InlineError,
@@ -33,7 +34,6 @@ import {
 } from "../../../../components/ui";
 import { usePageData } from "../../../../components/usePageData";
 import { apiFetch } from "../../../../lib/api";
-import { formatMoney } from "../../../../lib/wallet";
 import {
   Loan,
   LoanRecord,
@@ -142,7 +142,7 @@ export default function LoanDetail() {
         eyebrow={loan ? `Wallet · ${words.kind}` : "Wallet · Loan"}
         description={
           loan
-            ? `${words.kind} ${formatMoney(loan.amount, loan.currency)} on ${longDate(loan.occurred_at)}${loan.note ? ` · ${loan.note}` : ""}`
+            ? `${words.kind} ${formatAmount(loan.amount, loan.currency)} on ${longDate(loan.occurred_at)}${loan.note ? ` · ${loan.note}` : ""}`
             : "A loan and its repayments."
         }
         back={{ href: "/wallet/loans", label: "Loans" }}

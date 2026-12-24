@@ -35,7 +35,6 @@
   color: var(--st-ink);
   text-decoration: none;
   font: var(--ui-title);
-  font-size: 20px;
 }
 .brandMark {
   width: 34px;
@@ -68,8 +67,7 @@
   padding: 0 var(--ui-space-3);
   border-radius: var(--ui-radius-sm);
   color: var(--ui-muted-strong);
-  font: var(--ui-meta);
-  font-weight: 600;
+  font: var(--ui-meta-strong);
   text-decoration: none;
   transition:
     background var(--ui-motion) var(--ui-ease),
@@ -85,10 +83,6 @@
   color: var(--st-ink);
 }
 .navItem[aria-current="page"],
-.navActive {
-  background: var(--st-nav-indicator);
-  color: var(--st-ink);
-}
 .navItem:focus-visible {
   outline: none;
   box-shadow: var(--ui-focus);
@@ -325,5 +319,37 @@
   .bottomAdd svg {
     width: 24px;
     height: 24px;
+  }
+}
+
+/* Reload progress: a 2px brand line sliding under the top bar. */
+.reloadBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--ui-motion) var(--ui-ease);
+  pointer-events: none;
+}
+.reloadBar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--st-primary);
+  transform: translateX(-100%);
+}
+.reloadBarOn {
+  opacity: 1;
+}
+.reloadBarOn::after {
+  animation: reload-slide 1.2s linear infinite;
+}
+@keyframes reload-slide {
+  to {
+    transform: translateX(250%);
   }
 }

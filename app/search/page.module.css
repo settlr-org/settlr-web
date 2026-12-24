@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font: var(--ui-glyph-md);
 }
 @media (max-width: 600px) {
   .form {

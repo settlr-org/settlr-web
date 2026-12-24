@@ -17,6 +17,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  formatAmount,
   Grid,
   InlineError,
   List,
@@ -32,7 +33,7 @@ import {
 } from "../../../components/ui";
 import { usePageData } from "../../../components/usePageData";
 import { apiFetch } from "../../../lib/api";
-import { formatMoney, missingRatesText } from "../../../lib/wallet";
+import { missingRatesText } from "../../../lib/wallet";
 import {
   buildLoanQuery,
   LoanList,
@@ -221,7 +222,7 @@ export default function LoansPage() {
                                     label={`${loan.name}: ${progress.percent}% ${words.paid}`}
                                   />
                                   <span>
-                                    {formatMoney(loan.paid, loan.currency)}{" "}
+                                    {formatAmount(loan.paid, loan.currency)}{" "}
                                     {words.paid} · {progress.percent}%
                                   </span>
                                 </Stack>

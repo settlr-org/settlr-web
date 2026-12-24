@@ -6,12 +6,13 @@ import {
   Button,
   Card,
   EmptyState,
+  formatAmount,
   Progress,
   Section,
   Stack,
 } from "../ui";
 import { apiFetch } from "../../lib/api";
-import { formatMoney, Period } from "../../lib/wallet";
+import { Period } from "../../lib/wallet";
 import {
   BudgetList,
   budgetProgress,
@@ -47,8 +48,8 @@ export function BudgetsMini({
       meta={
         list.data.length
           ? over.length
-            ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
-            : `${formatMoney(Math.max(list.total_remaining, 0), list.currency)} left this period`
+            ? `${over.length} of ${list.data.length} over · ${formatAmount(overBy, list.currency)} over`
+            : `${formatAmount(Math.max(list.total_remaining, 0), list.currency)} left this period`
           : undefined
       }
       action={

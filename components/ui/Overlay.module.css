@@ -72,6 +72,22 @@
   padding: var(--ui-space-4) 0 0;
   border: 0;
 }
+.sheetHeadText {
+  flex: 1;
+  min-width: 0;
+}
+/* The confirm dialog: two equal buttons, an optional "type to confirm" field. */
+.confirmActions {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+.confirmLabel {
+  display: block;
+  font: var(--ui-meta);
+}
+.confirmInput {
+  margin-top: var(--ui-space-2);
+}
 .toasts {
   position: fixed;
   left: 50%;
@@ -106,8 +122,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-weight: 700;
+  font: var(--ui-meta-strong);
   text-decoration: underline;
   cursor: pointer;
   min-height: 24px;

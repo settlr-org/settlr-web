@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type LoadFailure, toLoadFailure } from "../lib/errors";
+import { beginReload } from "../lib/inflight";
 
 export type Query<T> = {
   /** The last answer. Stays put while a reload is in flight. */
@@ -33,17 +34,22 @@ export function usePageData<T>(
   latest.current = { fetcher, fallback };
   const attempt = useRef(0);
 
+  const hasData = useRef(options.initial !== undefined);
   const run = useCallback(async () => {
     const mine = ++attempt.current;
+    // A reload (data already on screen) shows the shell's progress bar.
+    const end = hasData.current ? beginReload() : () => {};
     try {
       const answer = await latest.current.fetcher();
       if (mine !== attempt.current) return;
       setData(answer);
+      hasData.current = true;
       setFailure(null);
     } catch (cause) {
       if (mine !== attempt.current) return;
       setFailure(toLoadFailure(cause, latest.current.fallback));
     } finally {
+      end();
       if (mine === attempt.current) setLoading(false);
     }
   }, []);
