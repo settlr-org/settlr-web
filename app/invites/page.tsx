@@ -1,7 +1,7 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { MailOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
-import Link from "next/link";
+import Link from "../../components/HoverLink";
 import { useRouter } from "next/navigation";
 import { AppShell } from "../../components/AppShell";
 import {

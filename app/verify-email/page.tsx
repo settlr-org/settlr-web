@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "../../components/HoverLink";
 import { CheckCircleOutlined, MailOutlined } from "@ant-design/icons";
 import { Brand } from "../../components/Brand";
 import { apiFetch } from "../../lib/api";

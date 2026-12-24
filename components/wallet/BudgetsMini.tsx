@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "../HoverLink";
 import { PlusOutlined } from "@ant-design/icons";
 import { Panel, PanelTitle } from "../UI";
 import { apiFetch } from "../../lib/api";

@@ -13,7 +13,7 @@ import {
   UserOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
-import Link from "next/link";
+import Link from "../../components/HoverLink";
 import { AppShell } from "../../components/AppShell";
 import { useSession } from "../../components/SessionProvider";
 import { Empty, ErrorState, Panel, PanelTitle } from "../../components/UI";

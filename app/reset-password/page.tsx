@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "../../components/HoverLink";
 import { LockOutlined } from "@ant-design/icons";
 import { Brand } from "../../components/Brand";
 import { PasswordInput } from "../../components/PasswordInput";

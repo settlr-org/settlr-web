@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
-import Link from "next/link";
+import Link from "../../components/HoverLink";
 import { ArrowLeftOutlined, MailOutlined } from "@ant-design/icons";
 import { apiFetch } from "../../lib/api";
 import { Brand } from "../../components/Brand";

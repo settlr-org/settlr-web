@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../components/HoverLink";
 import { Brand } from "../components/Brand";
 
 export const metadata = { title: "Page not found" };
