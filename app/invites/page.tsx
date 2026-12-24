@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useQuery } from "../../components/useQuery";
 import { MailOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
 import Link from "../../components/HoverLink";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,6 @@ import {
 } from "../../components/UI";
 import { apiFetch } from "../../lib/api";
 import { Friend, Group } from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 
 type Invite = {
   id: string;
@@ -26,35 +26,38 @@ type Invite = {
 };
 
 export default function Invitations() {
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [received, setReceived] = useState<Invite[]>([]);
   const [groupId, setGroupId] = useState("");
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState("");
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const router = useRouter();
-  const load = useCallback(async () => {
-    try {
-      setLoadFailure(null);
+  const {
+    data,
+    loading,
+    failure,
+    reload: load,
+  } = useQuery(
+    async () => {
       const [g, f, i] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),
         apiFetch<{ data: Invite[] }>("/api/v1/invites"),
       ]);
-      setGroups(g.data);
-      setFriends(f.data);
-      setGroupId((current) => current || g.data[0]?.id || "");
-      setReceived(i.data);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Could not load invitations."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => void load(), [load]);
+      return { groups: g.data, friends: f.data, invites: i.data };
+    },
+    [],
+    "Could not load invitations.",
+  );
+  const groups = data?.groups ?? [];
+  const friends = data?.friends ?? [];
+  const received = (data?.invites ?? []).filter(
+    (invite) => !dismissed.includes(invite.id),
+  );
+  const firstGroup = groups[0]?.id || "";
+  useEffect(() => {
+    if (firstGroup) setGroupId((current) => current || firstGroup);
+  }, [firstGroup]);
   const invite = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const friendId = String(
@@ -79,7 +82,7 @@ export default function Invitations() {
       await apiFetch(`/api/v1/invites/id/${inviteId}/decline`, {
         method: "POST",
       });
-      setReceived((list) => list.filter((invite) => invite.id !== inviteId));
+      setDismissed((list) => [...list, inviteId]);
     } catch (x) {
       setError(
         x instanceof Error ? x.message : "Could not decline invitation.",
@@ -110,9 +113,9 @@ export default function Invitations() {
     >
       {loading ? (
         <Loading />
-      ) : loadFailure ? (
+      ) : failure ? (
         <LoadError
-          failure={loadFailure}
+          failure={failure}
           retry={load}
           backHref="/overview"
           backLabel="Back to Home"

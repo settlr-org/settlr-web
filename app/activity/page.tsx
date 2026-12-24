@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "../../components/useQuery";
 import { DollarOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { AppShell } from "../../components/AppShell";
 import {
@@ -13,34 +14,29 @@ import {
 } from "../../components/UI";
 import { apiFetch } from "../../lib/api";
 import { Event, Group, labelize, money } from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 import { plural } from "../../lib/format";
 import { formatDate, formatDateTime } from "../../lib/dates";
 export default function Activity() {
-  const [data, setData] = useState<Event[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
   const [selected, setSelected] = useState<Event>();
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setLoadFailure(null);
+  const {
+    data: feed,
+    loading,
+    failure,
+    reload: load,
+  } = useQuery(
+    async () => {
       const [events, groupData] = await Promise.all([
         apiFetch<{ data: Event[] }>("/api/v1/activity?limit=100"),
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
       ]);
-      setData(events.data);
-      setGroups(groupData.data);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load activity."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { events: events.data, groups: groupData.data };
+    },
+    [],
+    "Unable to load activity.",
+  );
+  const data = feed?.events ?? [];
+  const groups = feed?.groups ?? [];
   return (
     <AppShell
       title="Activity"
@@ -49,9 +45,9 @@ export default function Activity() {
     >
       {loading ? (
         <Loading />
-      ) : loadFailure ? (
+      ) : failure ? (
         <LoadError
-          failure={loadFailure}
+          failure={failure}
           retry={load}
           backHref="/overview"
           backLabel="Back to Home"

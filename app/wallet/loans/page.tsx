@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery } from "../../../components/useQuery";
 import Link from "../../../components/HoverLink";
 import { useRouter } from "next/navigation";
 import {
@@ -20,7 +21,7 @@ import {
   LoanType,
   loanWords,
 } from "../../../lib/planning";
-import { errorText, useWalletRefs } from "../../../components/wallet/data";
+import { useWalletRefs } from "../../../components/wallet/data";
 import { PlanTabs } from "../../../components/wallet/PlanTabs";
 import { LoanFormModal } from "../../../components/wallet/LoanDialogs";
 import { ItemTile } from "../../../components/wallet/icons";
@@ -36,30 +37,25 @@ export default function LoansPage() {
   const { refs, error: refsError, reload } = useWalletRefs();
   const [tab, setTab] = useState<LoanType>("LEND");
   const [showPaidOff, setShowPaidOff] = useState(false);
-  const [list, setList] = useState<LoanList>();
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<LoanList>(
-      `/api/v1/loans${buildLoanQuery({ includePaidOff: showPaidOff })}`,
-    )
-      .then((l) => !cancelled && setList(l))
-      .catch(
-        (cause) =>
-          !cancelled && setError(errorText(cause, "Could not load loans.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [showPaidOff, reloadKey]);
+  const {
+    data: list,
+    failure,
+    reload: reloadLoans,
+  } = useQuery(
+    () =>
+      apiFetch<LoanList>(
+        `/api/v1/loans${buildLoanQuery({ includePaidOff: showPaidOff })}`,
+      ),
+    [showPaidOff],
+    "Could not load loans.",
+  );
 
   const refresh = useCallback(() => {
     setError("");
-    setReloadKey((k) => k + 1);
-  }, []);
+    void reloadLoans();
+  }, [reloadLoans]);
 
   const currency = list?.currency || user?.default_currency || "NPR";
   const loans = (list?.data ?? []).filter((l) => l.type === tab);
@@ -90,7 +86,12 @@ export default function LoansPage() {
         )
       ) : (
         <>
-          {error && <ErrorState message={error} retry={refresh} />}
+          {(error || failure) && (
+            <ErrorState
+              message={error || failure?.message || ""}
+              retry={refresh}
+            />
+          )}
           <section
             className="wallet-summary loan-summary"
             aria-label="Loan totals"
