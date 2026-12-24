@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { usePageData } from "../../components/usePageData";
 import Link from "../../components/HoverLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -22,39 +23,39 @@ import {
 } from "../../components/UI";
 import { apiFetch, readApiCache } from "../../lib/api";
 import { Balance, Group, money } from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 import { plural } from "../../lib/format";
 export default function Groups() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const cachedGroups = readApiCache<{ data: Group[] }>("/api/v1/groups");
   const cachedBalance = readApiCache<Balance>("/api/v1/me/balances");
-  const warm = Boolean(cachedGroups && cachedBalance);
-  const [groups, setGroups] = useState<Group[]>(cachedGroups?.data ?? []);
-  const [balance, setBalance] = useState<Balance | undefined>(cachedBalance);
-  const [loading, setLoading] = useState(!warm);
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const load = useCallback(async () => {
-    if (!warm) setLoading(true);
-    try {
-      setLoadFailure(null);
+  const {
+    data,
+    loading,
+    failure,
+    reload: load,
+  } = usePageData(
+    async () => {
       const [g, b] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
         apiFetch<Balance>("/api/v1/me/balances"),
       ]);
-      setGroups(g.data);
-      setBalance(b);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load groups."));
-    } finally {
-      setLoading(false);
-    }
-  }, [warm]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { groups: g.data, balance: b };
+    },
+    [],
+    "Unable to load groups.",
+    {
+      // Warm start: a hovered link already fetched both, so skip the skeleton.
+      initial:
+        cachedGroups && cachedBalance
+          ? { groups: cachedGroups.data, balance: cachedBalance }
+          : undefined,
+    },
+  );
+  const groups = data?.groups ?? [];
+  const balance = data?.balance;
   useEffect(() => {
     if (searchParams.get("create") === "1") setShow(true);
   }, [searchParams]);
@@ -96,9 +97,9 @@ export default function Groups() {
     >
       {loading ? (
         <Loading />
-      ) : loadFailure ? (
+      ) : failure ? (
         <LoadError
-          failure={loadFailure}
+          failure={failure}
           retry={load}
           backHref="/overview"
           backLabel="Back to Home"

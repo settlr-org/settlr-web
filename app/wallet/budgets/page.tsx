@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePageData } from "../../../components/usePageData";
 import Link from "../../../components/HoverLink";
 import {
   ArrowDownOutlined,
@@ -46,10 +47,8 @@ import { BudgetFormModal } from "../../../components/wallet/BudgetForm";
 export default function BudgetsPage() {
   const { refs, error: refsError, reload } = useWalletRefs();
   const [period, setPeriod] = useState<Period>();
-  const [list, setList] = useState<BudgetList>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<Budget | "new" | null>(null);
   const [reordering, setReordering] = useState<Budget[] | null>(null);
   const startDay = refs?.settings.month_start_day ?? 1;
@@ -58,25 +57,27 @@ export default function BudgetsPage() {
     if (refs && !period) setPeriod(periodContaining(new Date(), startDay));
   }, [refs, period, startDay]);
 
-  useEffect(() => {
-    if (!period) return;
-    let cancelled = false;
-    apiFetch<BudgetList>(`/api/v1/budgets${buildBudgetQuery(period)}`)
-      .then((l) => !cancelled && setList(l))
-      .catch(
-        (cause) =>
-          !cancelled && setError(errorText(cause, "Could not load budgets.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [period, reloadKey]);
+  const {
+    data: list,
+    failure,
+    reload: reloadBudgets,
+  } = usePageData(
+    () =>
+      period
+        ? apiFetch<BudgetList>(`/api/v1/budgets${buildBudgetQuery(period)}`)
+        : Promise.resolve(undefined),
+    [period],
+    "Could not load budgets.",
+  );
 
-  const refresh = useCallback((message?: string) => {
-    if (message) setNotice(message);
-    setError("");
-    setReloadKey((k) => k + 1);
-  }, []);
+  const refresh = useCallback(
+    (message?: string) => {
+      if (message) setNotice(message);
+      setError("");
+      void reloadBudgets();
+    },
+    [reloadBudgets],
+  );
 
   const saveOrder = async () => {
     if (!reordering) return;
@@ -129,7 +130,12 @@ export default function BudgetsPage() {
         )
       ) : (
         <>
-          {error && <ErrorState message={error} retry={() => refresh()} />}
+          {(error || failure) && (
+            <ErrorState
+              message={error || failure?.message || ""}
+              retry={() => refresh()}
+            />
+          )}
           {notice && (
             <div className="success-banner" role="status">
               {notice}
