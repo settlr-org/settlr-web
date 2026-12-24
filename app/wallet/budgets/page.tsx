@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQuery } from "../../../components/useQuery";
+import { usePageData } from "../../../components/usePageData";
 import Link from "../../../components/HoverLink";
 import {
   ArrowDownOutlined,
@@ -61,7 +61,7 @@ export default function BudgetsPage() {
     data: list,
     failure,
     reload: reloadBudgets,
-  } = useQuery(
+  } = usePageData(
     () =>
       period
         ? apiFetch<BudgetList>(`/api/v1/budgets${buildBudgetQuery(period)}`)

@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
-import { useQuery } from "../../components/useQuery";
+import { usePageData } from "../../components/usePageData";
 import Link from "../../components/HoverLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -36,7 +36,7 @@ export default function Groups() {
     loading,
     failure,
     reload: load,
-  } = useQuery(
+  } = usePageData(
     async () => {
       const [g, b] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),

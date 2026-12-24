@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
-import { useQuery } from "../../components/useQuery";
+import { usePageData } from "../../components/usePageData";
 import Link from "../../components/HoverLink";
 import {
   CheckOutlined,
@@ -38,7 +38,7 @@ export default function Friends() {
     loading,
     failure,
     reload: load,
-  } = useQuery(
+  } = usePageData(
     async () => {
       const [f, r] = await Promise.all([
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),

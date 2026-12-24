@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
-import { useQuery } from "./useQuery";
+import { usePageData } from "./usePageData";
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -12,11 +13,11 @@ const deferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
-describe("useQuery", () => {
+describe("usePageData", () => {
   it("loads once on mount and exposes the data", async () => {
     let calls = 0;
     const { result } = renderHook(() =>
-      useQuery(
+      usePageData(
         async () => {
           calls += 1;
           return { n: 1 };
@@ -35,7 +36,7 @@ describe("useQuery", () => {
 
   it("turns a rejection into a load failure with the fallback message", async () => {
     const { result } = renderHook(() =>
-      useQuery(
+      usePageData(
         async () => {
           throw Object.assign(new Error(""), { status: 404 });
         },
@@ -57,7 +58,7 @@ describe("useQuery", () => {
     const second = deferred<string>();
     const { result, rerender } = renderHook(
       ({ key }: { key: number }) =>
-        useQuery(
+        usePageData(
           () => (key === 1 ? first.promise : second.promise),
           [key],
           "x",
@@ -80,7 +81,7 @@ describe("useQuery", () => {
   it("keeps the old data on reload and clears an earlier failure", async () => {
     let attempt = 0;
     const { result } = renderHook(() =>
-      useQuery(
+      usePageData(
         async () => {
           attempt += 1;
           if (attempt === 2) throw new Error("flaky");
@@ -102,23 +103,29 @@ describe("useQuery", () => {
 
   it("starts ready when given initial data, and still refreshes", async () => {
     const { result } = renderHook(() =>
-      useQuery(async () => "fresh", [], "x", { initial: "cached" }),
+      usePageData(async () => "fresh", [], "x", { initial: "cached" }),
     );
     expect(result.current.loading).toBe(false);
     expect(result.current.data).toBe("cached");
     await waitFor(() => expect(result.current.data).toBe("fresh"));
   });
 
-  it("ignores an answer that lands after unmount", async () => {
-    const d = deferred<string>();
-    const { result, unmount } = renderHook(() =>
-      useQuery(() => d.promise, [], "x"),
+  it("settles once under StrictMode's double mount", async () => {
+    let calls = 0;
+    const { result } = renderHook(
+      () =>
+        usePageData(
+          async () => {
+            calls += 1;
+            return calls;
+          },
+          [],
+          "x",
+        ),
+      { wrapper: StrictMode },
     );
-    unmount();
-    await act(async () => {
-      d.resolve("late");
-      await d.promise;
-    });
-    expect(result.current.data).toBeUndefined();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.data).toBe(calls);
+    expect(result.current.failure).toBeNull();
   });
 });

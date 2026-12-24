@@ -18,7 +18,7 @@ export type Query<T> = {
  * on demand. An answer from an older attempt (a dependency changed, the page
  * unmounted) is dropped, so callers never need a cancelled flag.
  */
-export function useQuery<T>(
+export function usePageData<T>(
   fetcher: () => Promise<T>,
   deps: readonly unknown[],
   fallback: string,
@@ -27,24 +27,26 @@ export function useQuery<T>(
   const [data, setData] = useState<T | undefined>(options.initial);
   const [loading, setLoading] = useState(options.initial === undefined);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
-  const latest = useRef(fetcher);
-  latest.current = fetcher;
+  // The newest fetcher and fallback, read when an attempt starts, so neither
+  // changes reload's identity.
+  const latest = useRef({ fetcher, fallback });
+  latest.current = { fetcher, fallback };
   const attempt = useRef(0);
 
   const run = useCallback(async () => {
     const mine = ++attempt.current;
     try {
-      const answer = await latest.current();
+      const answer = await latest.current.fetcher();
       if (mine !== attempt.current) return;
       setData(answer);
       setFailure(null);
     } catch (cause) {
       if (mine !== attempt.current) return;
-      setFailure(toLoadFailure(cause, fallback));
+      setFailure(toLoadFailure(cause, latest.current.fallback));
     } finally {
       if (mine === attempt.current) setLoading(false);
     }
-  }, [fallback]);
+  }, []);
 
   useEffect(() => {
     void run();

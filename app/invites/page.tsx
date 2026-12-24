@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
-import { useQuery } from "../../components/useQuery";
+import { usePageData } from "../../components/usePageData";
 import { MailOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
 import Link from "../../components/HoverLink";
 import { useRouter } from "next/navigation";
@@ -37,7 +37,7 @@ export default function Invitations() {
     loading,
     failure,
     reload: load,
-  } = useQuery(
+  } = usePageData(
     async () => {
       const [g, f, i] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),

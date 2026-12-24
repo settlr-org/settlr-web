@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "../../components/useQuery";
+import { usePageData } from "../../components/usePageData";
 import {
   BellOutlined,
   CheckOutlined,
@@ -27,7 +27,7 @@ export default function Notifications() {
     loading,
     failure,
     reload: load,
-  } = useQuery(
+  } = usePageData(
     () =>
       apiFetch<{ data: Notification[]; unread_count: number }>(
         "/api/v1/notifications?limit=100",

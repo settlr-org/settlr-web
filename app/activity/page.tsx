@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "../../components/useQuery";
+import { usePageData } from "../../components/usePageData";
 import { DollarOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { AppShell } from "../../components/AppShell";
 import {
@@ -24,7 +24,7 @@ export default function Activity() {
     loading,
     failure,
     reload: load,
-  } = useQuery(
+  } = usePageData(
     async () => {
       const [events, groupData] = await Promise.all([
         apiFetch<{ data: Event[] }>("/api/v1/activity?limit=100"),

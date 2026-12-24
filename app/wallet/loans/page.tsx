@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
-import { useQuery } from "../../../components/useQuery";
+import { usePageData } from "../../../components/usePageData";
 import Link from "../../../components/HoverLink";
 import { useRouter } from "next/navigation";
 import {
@@ -43,7 +43,7 @@ export default function LoansPage() {
     data: list,
     failure,
     reload: reloadLoans,
-  } = useQuery(
+  } = usePageData(
     () =>
       apiFetch<LoanList>(
         `/api/v1/loans${buildLoanQuery({ includePaidOff: showPaidOff })}`,
