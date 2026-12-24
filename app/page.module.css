@@ -1,0 +1,143 @@
+/* Landing (signed out): brand bar, a centred headline, two buttons, three
+   promise cards, a one-line footer. Everything else is the library. */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--st-canvas);
+  color: var(--st-ink);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--ui-space-4) var(--ui-space-5);
+}
+.hero {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--ui-space-7) var(--ui-space-5) var(--ui-space-6);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-4);
+}
+.eyebrow {
+  font: var(--ui-caption);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-muted-strong);
+  margin: 0;
+}
+.headline {
+  font: var(--ui-display);
+  font-size: 48px;
+  line-height: 52px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.headline em {
+  font-style: italic;
+  color: var(--st-primary);
+}
+.lede {
+  font: var(--ui-body);
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--ui-muted-strong);
+  max-width: 48ch;
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: var(--ui-space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: var(--ui-space-2);
+}
+.promises {
+  max-width: 1000px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--ui-space-5) var(--ui-space-7);
+}
+.promise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.glyph {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+.promise h2 {
+  font: var(--ui-heading);
+  margin: 0;
+}
+.promise p {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  margin: 0;
+}
+.footer {
+  margin-top: auto;
+  border-top: 1px solid var(--st-border);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  display: flex;
+  justify-content: center;
+  gap: var(--ui-space-2);
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  text-align: center;
+  flex-wrap: wrap;
+}
+
+/* While a signed-in user is sent to Home. */
+.redirect {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-3);
+  background: var(--st-canvas);
+  color: var(--ui-muted-strong);
+  font: var(--ui-meta);
+}
+
+@media (max-width: 640px) {
+  .bar {
+    padding: var(--ui-space-3) var(--ui-space-4);
+  }
+  .hero {
+    padding: var(--ui-space-6) var(--ui-space-4) var(--ui-space-5);
+  }
+  .headline {
+    font-size: 34px;
+    line-height: 38px;
+  }
+  .lede {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .promises {
+    padding: 0 var(--ui-space-4) var(--ui-space-6);
+  }
+  .actions > * {
+    flex: 1 1 100%;
+  }
+}

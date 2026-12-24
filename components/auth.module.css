@@ -1,0 +1,216 @@
+/* Auth template: a centred card on the canvas, brand on top, one column,
+   one primary action. Used by login, register, forgot, reset and verify,
+   and by PasswordInput (the eye toggle) and the landing page brand. */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-space-6) var(--ui-space-4);
+  background: var(--st-canvas);
+  color: var(--st-ink);
+}
+.column {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-5);
+}
+.card {
+  width: 100%;
+}
+
+/* Brand mark: the same shape the shell draws. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  color: var(--st-ink);
+  font: var(--ui-title);
+  text-decoration: none;
+  border-radius: var(--ui-radius-sm);
+}
+.brand:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+.mark {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px 10px 10px 3px;
+  background: var(--st-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mark::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid var(--st-on-brand);
+}
+
+.eyebrow {
+  font: var(--ui-caption);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-muted-strong);
+  margin: 0 0 var(--ui-space-1);
+}
+.title {
+  font: var(--ui-display);
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--ui-space-2);
+  overflow-wrap: anywhere;
+}
+.lede {
+  font: var(--ui-body);
+  color: var(--ui-muted-strong);
+  margin: 0 0 var(--ui-space-5);
+}
+.lede strong {
+  color: var(--st-ink);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  flex-wrap: wrap;
+}
+.link {
+  color: var(--st-primary);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--ui-radius-sm);
+}
+.link:hover {
+  text-decoration: underline;
+}
+.link:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+.links {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  text-align: center;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  gap: var(--ui-space-4);
+  flex-wrap: wrap;
+}
+.note {
+  font: var(--ui-meta);
+  color: var(--st-positive);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+}
+
+/* "or continue with email" between Google and the fields. */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--st-border);
+}
+.google {
+  display: flex;
+  justify-content: center;
+}
+.googleDisabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* The glyph above a status card (verification pending, verified). */
+.seal {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--st-brand-soft);
+  color: var(--st-primary);
+  font-size: 25px;
+  margin-bottom: var(--ui-space-4);
+}
+.sealPositive {
+  background: var(--st-positive-soft);
+  color: var(--st-positive);
+}
+.sealNegative {
+  background: var(--st-negative-soft);
+  color: var(--st-negative);
+}
+.status {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.status .lede {
+  max-width: 36ch;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  width: 100%;
+}
+
+/* PasswordInput: the control plus an eye toggle inside its right edge. */
+.passwordWrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.passwordWrap input {
+  padding-right: var(--ui-control);
+}
+.passwordToggle {
+  position: absolute;
+  top: 50%;
+  right: var(--ui-space-1);
+  transform: translateY(-50%);
+  color: var(--ui-muted-strong);
+}
+
+@media (max-width: 480px) {
+  .page {
+    padding: var(--ui-space-4);
+    justify-content: flex-start;
+  }
+  .title {
+    font-size: 26px;
+    line-height: 30px;
+  }
+  .seal {
+    width: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+}

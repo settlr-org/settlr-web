@@ -1,0 +1,40 @@
+.tabs {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-warning-soft);
+  color: var(--st-warning);
+  font: var(--ui-meta);
+}
+.note a {
+  color: inherit;
+  font-weight: 600;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+}
+.toolbar > :first-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.footnote {
+  margin: 0;
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.footnote a {
+  color: var(--st-primary);
+  font-weight: 600;
+}

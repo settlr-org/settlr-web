@@ -1,11 +1,27 @@
 "use client";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
-import { Modal } from "../UI";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  ChipRow,
+  Divider,
+  Field,
+  FieldRow,
+  FormActions,
+  Input,
+  Segmented,
+  Select,
+  Sheet,
+  Skeleton,
+  Stack,
+  Textarea,
+  useConfirm,
+} from "../ui";
 import { apiFetch } from "../../lib/api";
 import {
   Account,
-  colourCss,
   CURRENCIES,
   dateInput,
   minorToInput,
@@ -24,12 +40,11 @@ import {
 } from "../../lib/planning";
 import { errorText, walletWrite } from "./data";
 import { AmountField } from "./AmountField";
-import { Segmented } from "../RovingRadios";
 
-const TYPES: { value: TxnType; label: string }[] = [
-  { value: "EXPENSE", label: "Expense" },
-  { value: "INCOME", label: "Income" },
-  { value: "TRANSFER", label: "Transfer" },
+const TYPES: { id: TxnType; label: string }[] = [
+  { id: "EXPENSE", label: "Expense" },
+  { id: "INCOME", label: "Income" },
+  { id: "TRANSFER", label: "Transfer" },
 ];
 
 /** Categories grouped for an <optgroup> select: own first, then system groups. */
@@ -64,6 +79,7 @@ export function PlanFormModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const confirm = useConfirm();
   const active = accounts.filter((a) => !a.archived);
   const [plan, setPlan] = useState<PlannedPayment>();
   const [loaded, setLoaded] = useState(!planId);
@@ -86,7 +102,6 @@ export function PlanFormModal({
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const grouped = useGroupedCategories(categories);
 
   useEffect(() => {
@@ -189,6 +204,14 @@ export function PlanFormModal({
 
   const remove = async () => {
     if (!plan) return;
+    const ok = await confirm({
+      title: "Delete this plan?",
+      description:
+        "Its waiting payment goes too; payments already made stay in your history.",
+      confirmLabel: "Delete plan",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await walletWrite(`/api/v1/planned/${plan.id}`, "DELETE");
@@ -199,11 +222,35 @@ export function PlanFormModal({
     }
   };
 
+  const categoryField = (
+    <Field label="Category">
+      {(a) => (
+        <Select
+          {...a}
+          name="category_id"
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+        >
+          <option value="">No category</option>
+          {grouped.map(([group, list]) => (
+            <optgroup key={group} label={group}>
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+
   return (
-    <Modal
+    <Sheet
       wide
       title={plan ? "Edit planned payment" : "Plan a payment"}
-      subtitle={
+      description={
         plan
           ? `${cadenceLabel(plan)} · paid occurrences stay in your history.`
           : "Settlr keeps the next payment waiting until you pay or skip it."
@@ -211,298 +258,282 @@ export function PlanFormModal({
       onClose={onClose}
     >
       {!loaded ? (
-        <p className="muted-copy">Loading…</p>
+        <div role="status" aria-label="Loading">
+          <Stack gap={3}>
+            <Skeleton height={36} width="60%" />
+            <Skeleton height={52} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </Stack>
+        </div>
       ) : (
-        <form className="txn-editor" onSubmit={submit} noValidate>
-          <Segmented
-            className="txn-type"
-            label="Type"
-            options={TYPES}
-            value={type}
-            onChange={setType}
-          />
+        <form onSubmit={submit} noValidate>
+          <Stack gap={4}>
+            <Segmented<TxnType>
+              label="Type"
+              options={TYPES}
+              value={type}
+              onChange={setType}
+            />
 
-          <AmountField
-            large
-            autoFocus
-            label="Amount"
-            currency={currency}
-            value={amountText}
-            onChange={setAmountText}
-          />
+            <AmountField
+              large
+              autoFocus
+              label="Amount"
+              currency={currency}
+              value={amountText}
+              onChange={setAmountText}
+            />
 
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="plan-account">
-                {type === "TRANSFER" ? "From account" : "Account"}
-              </label>
-              <select
-                id="plan-account"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                {type !== "TRANSFER" && (
-                  <option value="">No account — choose when paying</option>
-                )}
-                {type === "TRANSFER" && !accountId && (
-                  <option value="">Choose an account</option>
-                )}
-                {options.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {a.currency}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {!accountId && type !== "TRANSFER" ? (
-              <div className="field">
-                <label htmlFor="plan-currency">Currency</label>
-                <select
-                  id="plan-currency"
-                  value={currencyChoice}
-                  onChange={(e) => setCurrencyChoice(e.target.value)}
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-            ) : type === "TRANSFER" ? (
-              <div className="field">
-                <label htmlFor="plan-to-account">To account</label>
-                <select
-                  id="plan-to-account"
-                  value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
-                >
-                  <option value="">Choose an account</option>
-                  {options
-                    .filter((a) => a.id !== accountId)
-                    .map((a) => (
+            <FieldRow>
+              <Field label={type === "TRANSFER" ? "From account" : "Account"}>
+                {(a) => (
+                  <Select
+                    {...a}
+                    name="account_id"
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                  >
+                    {type !== "TRANSFER" && (
+                      <option value="">No account — choose when paying</option>
+                    )}
+                    {type === "TRANSFER" && !accountId && (
+                      <option value="">Choose an account</option>
+                    )}
+                    {options.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} · {a.currency}
                       </option>
                     ))}
-                </select>
-              </div>
-            ) : (
-              <div className="field">
-                <label htmlFor="plan-category">Category</label>
-                <select
-                  id="plan-category"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                >
-                  <option value="">No category</option>
-                  {grouped.map(([group, list]) => (
-                    <optgroup key={group} label={group}>
-                      {list.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-          {!accountId && type !== "TRANSFER" && (
-            <div className="field">
-              <label htmlFor="plan-category">Category</label>
-              <select
-                id="plan-category"
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-              >
-                <option value="">No category</option>
-                {grouped.map(([group, list]) => (
-                  <optgroup key={group} label={group}>
-                    {list.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-          )}
-          {crossCurrency && (
-            <AmountField
-              label="Amount received"
-              currency={toAccount!.currency}
-              value={toAmountText}
-              onChange={setToAmountText}
-              hint="The accounts use different currencies."
-            />
-          )}
-
-          <div className="form-grid">
-            <label>
-              Title
-              <input
-                value={title}
-                maxLength={200}
-                placeholder={
-                  type === "INCOME" ? "Salary…" : "Rent, internet, insurance…"
-                }
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-            <label>
-              {oneTime ? "Due date" : "First payment"}
-              <input
-                type="date"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-                required
-              />
-            </label>
-          </div>
-
-          <fieldset className="schedule-field">
-            <legend>Repeat</legend>
-            <Segmented
-              label="Repeat"
-              options={[
-                { value: false, label: "Repeats" },
-                { value: true, label: "One-time" },
-              ]}
-              value={oneTime}
-              onChange={setOneTime}
-            />
-            {!oneTime && (
-              <div className="interval-row">
-                <label htmlFor="plan-every">Every</label>
-                <input
-                  id="plan-every"
-                  type="number"
-                  min={1}
-                  max={1000}
-                  inputMode="numeric"
-                  value={n}
-                  onChange={(e) => setN(e.target.value)}
-                />
-                <select
-                  aria-label="Unit"
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value as IntervalUnit)}
-                >
-                  {INTERVAL_UNITS.map((u) => (
-                    <option key={u.value} value={u.value}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted-copy">
-                  {cadenceLabel({
-                    one_time: false,
-                    interval_n: Number(n) || 1,
-                    interval_unit: unit,
-                  })}
-                </span>
-              </div>
-            )}
-          </fieldset>
-
-          {tags.length > 0 && (
-            <fieldset className="tag-field">
-              <legend>Tags</legend>
-              <div className="chip-row">
-                {tags.map((tag) => {
-                  const on = tagIds.includes(tag.id);
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      className={on ? "chip active" : "chip"}
-                      aria-pressed={on}
-                      style={{ ["--chip" as string]: colourCss(tag.color) }}
-                      onClick={() =>
-                        setTagIds(
-                          on
-                            ? tagIds.filter((x) => x !== tag.id)
-                            : [...tagIds, tag.id],
-                        )
-                      }
+                  </Select>
+                )}
+              </Field>
+              {!accountId && type !== "TRANSFER" ? (
+                <Field label="Currency">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      name="currency"
+                      value={currencyChoice}
+                      onChange={(e) => setCurrencyChoice(e.target.value)}
                     >
-                      # {tag.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
+                      {CURRENCIES.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : type === "TRANSFER" ? (
+                <Field label="To account">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      name="to_account_id"
+                      value={toAccountId}
+                      onChange={(e) => setToAccountId(e.target.value)}
+                    >
+                      <option value="">Choose an account</option>
+                      {options
+                        .filter((a) => a.id !== accountId)
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} · {a.currency}
+                          </option>
+                        ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : (
+                categoryField
+              )}
+            </FieldRow>
+            {!accountId && type !== "TRANSFER" && categoryField}
+            {crossCurrency && (
+              <AmountField
+                label="Amount received"
+                currency={toAccount!.currency}
+                value={toAmountText}
+                onChange={setToAmountText}
+                hint="The accounts use different currencies."
+              />
+            )}
 
-          <label>
-            Description
-            <textarea
-              value={description}
-              maxLength={2000}
-              placeholder="Optional note"
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </label>
+            <FieldRow>
+              <Field label="Title">
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="title"
+                    value={title}
+                    maxLength={200}
+                    placeholder={
+                      type === "INCOME"
+                        ? "Salary…"
+                        : "Rent, internet, insurance…"
+                    }
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={oneTime ? "Due date" : "First payment"}>
+                {(a) => (
+                  <Input
+                    {...a}
+                    type="date"
+                    name="start_at"
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                    required
+                  />
+                )}
+              </Field>
+            </FieldRow>
 
-          <label className="check-label">
-            <input
-              type="checkbox"
+            <Field label="Repeat">
+              <Stack gap={3}>
+                <Segmented<"repeat" | "once">
+                  label="Repeat"
+                  options={[
+                    { id: "repeat", label: "Repeats" },
+                    { id: "once", label: "One-time" },
+                  ]}
+                  value={oneTime ? "once" : "repeat"}
+                  onChange={(id) => setOneTime(id === "once")}
+                />
+                {!oneTime && (
+                  <FieldRow>
+                    <Field label="Every">
+                      {(a) => (
+                        <Input
+                          {...a}
+                          type="number"
+                          name="interval_n"
+                          min={1}
+                          max={1000}
+                          inputMode="numeric"
+                          value={n}
+                          onChange={(e) => setN(e.target.value)}
+                        />
+                      )}
+                    </Field>
+                    <Field
+                      label="Unit"
+                      hint={cadenceLabel({
+                        one_time: false,
+                        interval_n: Number(n) || 1,
+                        interval_unit: unit,
+                      })}
+                    >
+                      {(a) => (
+                        <Select
+                          {...a}
+                          name="interval_unit"
+                          value={unit}
+                          onChange={(e) =>
+                            setUnit(e.target.value as IntervalUnit)
+                          }
+                        >
+                          {INTERVAL_UNITS.map((u) => (
+                            <option key={u.value} value={u.value}>
+                              {u.label}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                    </Field>
+                  </FieldRow>
+                )}
+              </Stack>
+            </Field>
+
+            {tags.length > 0 && (
+              <Field label="Tags">
+                <ChipRow label="Tags">
+                  {tags.map((tag) => {
+                    const on = tagIds.includes(tag.id);
+                    return (
+                      <Chip
+                        key={tag.id}
+                        selected={on}
+                        onClick={() =>
+                          setTagIds(
+                            on
+                              ? tagIds.filter((x) => x !== tag.id)
+                              : [...tagIds, tag.id],
+                          )
+                        }
+                      >
+                        # {tag.name}
+                      </Chip>
+                    );
+                  })}
+                </ChipRow>
+              </Field>
+            )}
+
+            <Field label="Description" optional>
+              {(a) => (
+                <Textarea
+                  {...a}
+                  name="description"
+                  value={description}
+                  maxLength={2000}
+                  placeholder="Optional note"
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              )}
+            </Field>
+
+            <Checkbox
+              name="active"
+              label="Active — keep the next payment waiting"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
             />
-            Active — keep the next payment waiting
-          </label>
 
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {confirmDelete ? (
-            <div className="confirm-inline" role="group" aria-label="Confirm">
-              <p>
-                Delete this plan? Its waiting payment goes too; payments already
-                made stay in your history.
-              </p>
-              <div className="button-row">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => setConfirmDelete(false)}
-                  autoFocus
+            <FormActions
+              error={error}
+              primary={
+                <Button variant="primary" type="submit" loading={busy}>
+                  {plan ? "Save changes" : "Save plan"}
+                </Button>
+              }
+              secondary={
+                <Button type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+              }
+            />
+            {plan && (
+              <>
+                <Divider />
+                <Stack
+                  direction="row"
+                  justify="space-between"
+                  align="center"
+                  gap={3}
+                  wrap
                 >
-                  Keep it
-                </button>
-                <button
-                  type="button"
-                  className="button danger"
-                  disabled={busy}
-                  onClick={() => void remove()}
-                >
-                  <DeleteOutlined /> Delete plan
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="editor-actions">
-              {plan && (
-                <button
-                  type="button"
-                  className="button danger"
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  <DeleteOutlined /> Delete
-                </button>
-              )}
-              <button className="button primary editor-save" disabled={busy}>
-                {busy ? "Saving…" : plan ? "Save changes" : "Save plan"}
-              </button>
-            </div>
-          )}
+                  <span>
+                    Delete this plan? Its waiting payment goes too; payments
+                    already made stay in your history.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    icon={<DeleteOutlined />}
+                    disabled={busy}
+                    onClick={() => void remove()}
+                  >
+                    Delete plan
+                  </Button>
+                </Stack>
+              </>
+            )}
+          </Stack>
         </form>
       )}
-    </Modal>
+    </Sheet>
   );
 }

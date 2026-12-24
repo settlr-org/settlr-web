@@ -41,6 +41,7 @@ import {
   WifiOutlined,
 } from "@ant-design/icons";
 import { colourCss } from "../../lib/wallet";
+import s from "./wallet.module.css";
 
 // Icon keys are shared with Android and the API seed (lucide-style names);
 // each maps to the closest Ant Design glyph on the web.
@@ -132,7 +133,7 @@ export function ItemTile({
 }) {
   return (
     <span
-      className={`item-tile item-tile-${size}`}
+      className={`${s.tile} ${size === "sm" ? s.tileSm : s.tileMd}`}
       style={{ ["--tile" as string]: colourCss(color) }}
       aria-hidden="true"
     >

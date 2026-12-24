@@ -1,7 +1,20 @@
 "use client";
 import { FormEvent, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
-import { Modal } from "../UI";
+import {
+  Button,
+  Divider,
+  Field,
+  FieldRow,
+  FormActions,
+  Input,
+  Segmented,
+  Select,
+  Sheet,
+  Stack,
+  Textarea,
+  useConfirm,
+} from "../ui";
 import {
   Account,
   CURRENCIES,
@@ -20,7 +33,6 @@ import {
 import { errorText, walletWrite } from "./data";
 import { AmountField } from "./AmountField";
 import { ColourPicker, IconPicker } from "./Pickers";
-import { Segmented } from "../RovingRadios";
 
 /**
  * YYYY-MM-DD from a picker to an instant: today keeps the current time (so
@@ -63,18 +75,23 @@ function AccountBooking({
   const account = accounts.find((a) => a.id === accountId);
   return (
     <>
-      <label>
-        {label}
-        <select value={accountId} onChange={(e) => onAccount(e.target.value)}>
-          <option value="">Not tracked in an account</option>
-          {options.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} · {a.currency}
-            </option>
-          ))}
-        </select>
-        <small className="field-hint">{hint}</small>
-      </label>
+      <Field label={label} hint={hint}>
+        {(a) => (
+          <Select
+            {...a}
+            name="account_id"
+            value={accountId}
+            onChange={(e) => onAccount(e.target.value)}
+          >
+            <option value="">Not tracked in an account</option>
+            {options.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} · {a.currency}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       {account && account.currency !== currency && (
         <AmountField
           label="Booked in the account"
@@ -185,102 +202,115 @@ export function LoanFormModal({
   };
 
   return (
-    <Modal
+    <Sheet
       wide
       title={loan ? "Edit loan" : "New loan"}
-      subtitle="For money lent to or borrowed from anyone — money shared with friends is tracked under Friends."
+      description="For money lent to or borrowed from anyone — money shared with friends is tracked under Friends."
       onClose={onClose}
     >
-      <form className="txn-editor" onSubmit={submit} noValidate>
-        <Segmented<LoanType>
-          className="txn-type"
-          label="Type"
-          options={[
-            { value: "LEND", label: "I lent" },
-            { value: "BORROW", label: "I borrowed" },
-          ]}
-          value={type}
-          onChange={setType}
-        />
-        <label>
-          Name
-          <input
-            value={name}
-            maxLength={100}
-            placeholder={type === "LEND" ? "Deposit for…" : "Bike from…"}
-            onChange={(e) => setName(e.target.value)}
-            data-autofocus
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          <Segmented<LoanType>
+            label="Type"
+            options={[
+              { id: "LEND", label: "I lent" },
+              { id: "BORROW", label: "I borrowed" },
+            ]}
+            value={type}
+            onChange={setType}
           />
-        </label>
-        <div className="form-grid">
-          <AmountField
-            label={words.kind}
-            currency={currency}
-            value={amountText}
-            onChange={setAmountText}
-          />
-          <label>
-            Currency
-            <select
-              value={currency}
-              onChange={(e) => {
-                setCurrency(e.target.value);
-                setAccountAmount("");
-              }}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="form-grid">
-          <AccountBooking
-            accounts={accounts}
-            accountId={accountId}
-            onAccount={chooseAccount}
-            currency={currency}
-            accountAmount={accountAmount}
-            onAccountAmount={setAccountAmount}
-            label={type === "LEND" ? "Paid from" : "Received into"}
-            hint="Moves the account balance; never counts as income or spending."
-          />
-          <label>
-            Date
-            <input
-              type="date"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-              required
+          <Field label="Name">
+            {(a) => (
+              <Input
+                {...a}
+                name="name"
+                value={name}
+                maxLength={100}
+                placeholder={type === "LEND" ? "Deposit for…" : "Bike from…"}
+                onChange={(e) => setName(e.target.value)}
+                data-autofocus
+              />
+            )}
+          </Field>
+          <FieldRow>
+            <AmountField
+              label={words.kind}
+              currency={currency}
+              value={amountText}
+              onChange={setAmountText}
             />
-          </label>
-        </div>
-        <ColourPicker value={color} onChange={setColor} />
-        <IconPicker value={icon} color={color} onChange={setIcon} />
-        <label>
-          Note
-          <textarea
-            value={note}
-            maxLength={2000}
-            placeholder="Optional"
-            onChange={(e) => setNote(e.target.value)}
+            <Field label="Currency">
+              {(a) => (
+                <Select
+                  {...a}
+                  name="currency"
+                  value={currency}
+                  onChange={(e) => {
+                    setCurrency(e.target.value);
+                    setAccountAmount("");
+                  }}
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </FieldRow>
+          <FieldRow>
+            <AccountBooking
+              accounts={accounts}
+              accountId={accountId}
+              onAccount={chooseAccount}
+              currency={currency}
+              accountAmount={accountAmount}
+              onAccountAmount={setAccountAmount}
+              label={type === "LEND" ? "Paid from" : "Received into"}
+              hint="Moves the account balance; never counts as income or spending."
+            />
+            <Field label="Date">
+              {(a) => (
+                <Input
+                  {...a}
+                  type="date"
+                  name="occurred_at"
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  required
+                />
+              )}
+            </Field>
+          </FieldRow>
+          <ColourPicker value={color} onChange={setColor} />
+          <IconPicker value={icon} color={color} onChange={setIcon} />
+          <Field label="Note" optional>
+            {(a) => (
+              <Textarea
+                {...a}
+                name="note"
+                value={note}
+                maxLength={2000}
+                placeholder="Optional"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            )}
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                {loan ? "Save changes" : "Add loan"}
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="editor-actions">
-          <button type="button" className="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="button primary editor-save" disabled={busy}>
-            {busy ? "Saving…" : loan ? "Save changes" : "Add loan"}
-          </button>
-        </div>
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -300,6 +330,7 @@ export function LoanRecordModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const confirm = useConfirm();
   const words = loanWords(loan.type);
   const [type, setType] = useState<LoanRecordType>(record?.type ?? initialType);
   const [amountText, setAmountText] = useState(
@@ -315,7 +346,6 @@ export function LoanRecordModal({
   const [note, setNote] = useState(record?.note ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const moneyIn = (loan.type === "LEND") === (type === "DECREASE");
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -365,6 +395,13 @@ export function LoanRecordModal({
 
   const remove = async () => {
     if (!record) return;
+    const ok = await confirm({
+      title: "Delete this record?",
+      description: "Its account booking is removed too.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await walletWrite(`/api/v1/loan-records/${record.id}`, "DELETE");
@@ -376,104 +413,107 @@ export function LoanRecordModal({
   };
 
   return (
-    <Modal
+    <Sheet
       title={record ? "Edit record" : "Add a record"}
-      subtitle={`${loan.name} · amounts in ${loan.currency}.`}
+      description={`${loan.name} · amounts in ${loan.currency}.`}
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit} noValidate>
-        <Segmented<LoanRecordType>
-          className="txn-type"
-          label="Type"
-          options={[
-            { value: "DECREASE", label: words.decrease },
-            { value: "INCREASE", label: words.increase },
-          ]}
-          value={type}
-          onChange={setType}
-        />
-        <AmountField
-          autoFocus
-          label="Amount"
-          currency={loan.currency}
-          value={amountText}
-          onChange={setAmountText}
-        />
-        <AccountBooking
-          accounts={accounts}
-          accountId={accountId}
-          onAccount={(id) => {
-            setAccountId(id);
-            setAccountAmount("");
-          }}
-          currency={loan.currency}
-          accountAmount={accountAmount}
-          onAccountAmount={setAccountAmount}
-          label={moneyIn ? "Received into" : "Paid from"}
-          hint="Optional. Moves the account balance only."
-        />
-        <label>
-          Date
-          <input
-            type="date"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-            required
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          <Segmented<LoanRecordType>
+            label="Type"
+            options={[
+              { id: "DECREASE", label: words.decrease },
+              { id: "INCREASE", label: words.increase },
+            ]}
+            value={type}
+            onChange={setType}
           />
-        </label>
-        <label>
-          Note
-          <input
-            value={note}
-            maxLength={500}
-            placeholder="Optional"
-            onChange={(e) => setNote(e.target.value)}
+          <AmountField
+            autoFocus
+            label="Amount"
+            currency={loan.currency}
+            value={amountText}
+            onChange={setAmountText}
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        {confirmDelete ? (
-          <div className="confirm-inline" role="group" aria-label="Confirm">
-            <p>Delete this record? Its account booking is removed too.</p>
-            <div className="button-row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => setConfirmDelete(false)}
-                autoFocus
-              >
-                Keep it
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                disabled={busy}
-                onClick={() => void remove()}
-              >
-                <DeleteOutlined /> Delete
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="editor-actions">
-            {record && (
-              <button
-                type="button"
-                className="button danger"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <DeleteOutlined /> Delete
-              </button>
+          <AccountBooking
+            accounts={accounts}
+            accountId={accountId}
+            onAccount={(id) => {
+              setAccountId(id);
+              setAccountAmount("");
+            }}
+            currency={loan.currency}
+            accountAmount={accountAmount}
+            onAccountAmount={setAccountAmount}
+            label={moneyIn ? "Received into" : "Paid from"}
+            hint="Optional. Moves the account balance only."
+          />
+          <Field label="Date">
+            {(a) => (
+              <Input
+                {...a}
+                type="date"
+                name="occurred_at"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+                required
+              />
             )}
-            <button className="button primary editor-save" disabled={busy}>
-              {busy ? "Saving…" : record ? "Save changes" : "Add record"}
-            </button>
-          </div>
-        )}
+          </Field>
+          <Field label="Note" optional>
+            {(a) => (
+              <Input
+                {...a}
+                name="note"
+                value={note}
+                maxLength={500}
+                placeholder="Optional"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            )}
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                {record ? "Save changes" : "Add record"}
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
+          />
+          {record && (
+            <>
+              <Divider />
+              <Stack
+                direction="row"
+                justify="space-between"
+                align="center"
+                gap={3}
+                wrap
+              >
+                <span>
+                  Delete this record? Its account booking is removed too.
+                </span>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  icon={<DeleteOutlined />}
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
+                  Delete
+                </Button>
+              </Stack>
+            </>
+          )}
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }

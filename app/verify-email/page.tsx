@@ -1,9 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import Link from "../../components/HoverLink";
 import { CheckCircleOutlined, MailOutlined } from "@ant-design/icons";
-import { Brand } from "../../components/Brand";
+import { useEffect, useRef, useState } from "react";
+import { AuthFrame } from "../../components/AuthForm";
+import a from "../../components/auth.module.css";
+import { Button } from "../../components/ui";
 import { apiFetch } from "../../lib/api";
+
 export default function VerifyEmail() {
   const [state, setState] = useState<"loading" | "done" | "error">("loading");
   const [message, setMessage] = useState("Verifying your email address…");
@@ -43,26 +45,38 @@ export default function VerifyEmail() {
         );
       });
   }, []);
+  const sealTone =
+    state === "done" ? a.sealPositive : state === "error" ? a.sealNegative : "";
   return (
-    <main className="simple-auth">
-      <Link href="/">
-        <Brand />
-      </Link>
-      <section className="auth-form verify-card">
-        {state === "done" ? <CheckCircleOutlined /> : <MailOutlined />}
-        <p className="eyebrow">EMAIL VERIFICATION</p>
-        <h1>
+    <AuthFrame>
+      <div
+        className={a.status}
+        role="status"
+        aria-busy={state === "loading" || undefined}
+      >
+        <span className={`${a.seal} ${sealTone}`} aria-hidden>
+          {state === "done" ? <CheckCircleOutlined /> : <MailOutlined />}
+        </span>
+        <p className={a.eyebrow}>Email verification</p>
+        <h1 className={a.title}>
           {state === "loading"
             ? "One moment"
             : state === "done"
               ? "You’re verified"
               : "We could not verify this link"}
         </h1>
-        <p>{message}</p>
-        <Link className="button primary auth-submit" href={loginHref}>
+        <p className={a.lede}>{message}</p>
+        <Button
+          variant="primary"
+          full
+          size="lg"
+          href={loginHref}
+          className="auth-submit"
+          data-testid="auth-submit"
+        >
           {state === "done" ? "Sign in" : "Back to sign in"}
-        </Link>
-      </section>
-    </main>
+        </Button>
+      </div>
+    </AuthFrame>
   );
 }

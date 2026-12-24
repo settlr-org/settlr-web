@@ -1,8 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "../HoverLink";
 import { PlusOutlined } from "@ant-design/icons";
-import { Panel, PanelTitle } from "../UI";
+import {
+  Amount,
+  Button,
+  Card,
+  EmptyState,
+  Progress,
+  Section,
+  Stack,
+} from "../ui";
 import { apiFetch } from "../../lib/api";
 import { formatMoney, Period } from "../../lib/wallet";
 import {
@@ -35,57 +42,65 @@ export function BudgetsMini({
   const over = list.data.filter((b) => b.spent > b.amount);
   const overBy = over.reduce((sum, b) => sum + (b.spent - b.amount), 0);
   return (
-    <Panel className="budgets-mini">
-      <PanelTitle
-        title="Budgets"
-        meta={
-          list.data.length
-            ? over.length
-              ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
-              : `${formatMoney(Math.max(list.total_remaining, 0), list.currency)} left this period`
-            : undefined
-        }
-        action={
-          <Link className="text-button" href="/wallet/budgets">
-            {list.data.length ? "All budgets" : "Set up"}
-          </Link>
-        }
-      />
-      {shown.length ? (
-        <ul className="budget-mini-list">
-          {shown.map((b) => {
-            const progress = budgetProgress(b);
-            return (
-              <li key={b.id} className={`is-${progress.state}`}>
-                <div className="budget-head">
-                  <strong>{b.name}</strong>
-                  <span className={progress.over ? "amount-out" : undefined}>
-                    {formatMoney(b.spent, b.currency)} /{" "}
-                    {formatMoney(b.amount, b.currency)}
-                  </span>
-                </div>
-                <div
-                  className="meter"
-                  role="progressbar"
-                  aria-label={`${b.name}: ${progress.percent}% spent`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.min(progress.percent, 100)}
-                >
-                  <i style={{ width: `${progress.width}%` }} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="muted-copy">
-          No budgets yet.{" "}
-          <Link href="/wallet/budgets" className="inline-link">
-            <PlusOutlined /> New budget
-          </Link>
-        </p>
-      )}
-    </Panel>
+    <Section
+      title="Budgets"
+      meta={
+        list.data.length
+          ? over.length
+            ? `${over.length} of ${list.data.length} over · ${formatMoney(overBy, list.currency)} over`
+            : `${formatMoney(Math.max(list.total_remaining, 0), list.currency)} left this period`
+          : undefined
+      }
+      action={
+        <Button size="sm" variant="ghost" href="/wallet/budgets">
+          {list.data.length ? "All budgets" : "Set up"}
+        </Button>
+      }
+    >
+      <Card>
+        {shown.length ? (
+          <Stack gap={4}>
+            {shown.map((b) => {
+              const progress = budgetProgress(b);
+              return (
+                <Stack key={b.id} gap={1}>
+                  <Stack
+                    direction="row"
+                    justify="space-between"
+                    align="baseline"
+                    gap={2}
+                    wrap
+                  >
+                    <strong>{b.name}</strong>
+                    <span>
+                      <Amount
+                        minor={b.spent}
+                        currency={b.currency}
+                        tone={progress.over ? "out" : "neutral"}
+                      />{" "}
+                      / <Amount minor={b.amount} currency={b.currency} />
+                    </span>
+                  </Stack>
+                  <Progress
+                    value={progress.width}
+                    max={100}
+                    label={`${b.name}: ${progress.percent}% spent`}
+                  />
+                </Stack>
+              );
+            })}
+          </Stack>
+        ) : (
+          <EmptyState
+            title="No budgets yet"
+            action={
+              <Button size="sm" icon={<PlusOutlined />} href="/wallet/budgets">
+                New budget
+              </Button>
+            }
+          />
+        )}
+      </Card>
+    </Section>
   );
 }

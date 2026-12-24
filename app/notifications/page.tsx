@@ -1,6 +1,4 @@
 "use client";
-import { useState } from "react";
-import { usePageData } from "../../components/usePageData";
 import {
   BellOutlined,
   CheckOutlined,
@@ -8,20 +6,29 @@ import {
   SwapOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { useState } from "react";
+import { PageTitle } from "../../components/shell/AppShell";
 import {
-  Empty,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Panel,
-  PanelTitle,
-} from "../../components/UI";
+  InlineError,
+  List,
+  ListRow,
+  PageHeader,
+  SkeletonRows,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
 import { apiFetch } from "../../lib/api";
-import { Notification } from "../../lib/types";
 import { formatDateTime } from "../../lib/dates";
+import { type Notification } from "../../lib/types";
+import s from "./page.module.css";
+
 export default function Notifications() {
   const [error, setError] = useState("");
+  const [marking, setMarking] = useState(false);
   const {
     data: inbox,
     loading,
@@ -38,13 +45,21 @@ export default function Notifications() {
   const data = inbox?.data ?? [];
   const unread = inbox?.unread_count ?? 0;
   const read = async (id?: string) => {
-    await apiFetch(
-      id
-        ? `/api/v1/notifications/${id}/read`
-        : "/api/v1/notifications/read-all",
-      { method: "POST" },
-    );
-    await load();
+    setError("");
+    if (!id) setMarking(true);
+    try {
+      await apiFetch(
+        id
+          ? `/api/v1/notifications/${id}/read`
+          : "/api/v1/notifications/read-all",
+        { method: "POST" },
+      );
+      await load();
+    } catch (x) {
+      setError(x instanceof Error ? x.message : "Could not update the inbox.");
+    } finally {
+      setMarking(false);
+    }
   };
   const icon = (type: string) =>
     type.includes("FRIEND") ? (
@@ -55,59 +70,84 @@ export default function Notifications() {
       <DollarOutlined />
     );
   return (
-    <AppShell
-      title="Notifications"
-      eyebrow="INBOX"
-      description="Invites, expenses, settlements, and requests that need your attention."
-      actions={
-        unread ? (
-          <button className="button" onClick={() => void read()}>
-            <CheckOutlined /> Mark all read
-          </button>
-        ) : undefined
-      }
-    >
+    <>
+      <PageTitle title="Notifications" />
+      <PageHeader
+        title="Notifications"
+        description={
+          loading
+            ? "Invites, expenses, settlements and requests"
+            : unread
+              ? `${unread} unread`
+              : "You’re all caught up"
+        }
+        actions={
+          unread ? (
+            <Button
+              icon={<CheckOutlined />}
+              loading={marking}
+              onClick={() => void read()}
+              data-testid="notifications-read-all"
+            >
+              Mark all read
+            </Button>
+          ) : undefined
+        }
+      />
       {loading ? (
-        <Loading />
+        <Card flush>
+          <SkeletonRows count={5} />
+        </Card>
       ) : failure ? (
-        <LoadError
-          failure={failure}
-          retry={load}
-          backHref="/overview"
-          backLabel="Back to Home"
-        />
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? load : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/overview", label: "Back to Home" }
+                : undefined
+            }
+          />
+        </Card>
       ) : (
-        <Panel>
-          <PanelTitle title="Inbox" meta={`${unread} unread`} />
-          {error && <ErrorState message={error} retry={load} />}
-          <div className="notification-list">
-            {data.map((n) => (
-              <button
-                key={n.id}
-                className={
-                  n.read_at ? "notification-row" : "notification-row unread"
-                }
-                onClick={() => !n.read_at && void read(n.id)}
-              >
-                <span>{icon(n.type)}</span>
-                <div>
-                  <h3>{n.title}</h3>
-                  <p>{n.body}</p>
-                  <small>{formatDateTime(n.created_at)}</small>
-                </div>
-                {!n.read_at && <i />}
-              </button>
-            ))}
-          </div>
-          {!data.length && (
-            <Empty
+        <Card flush>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
+          )}
+          {data.length ? (
+            <List aria-label="Inbox">
+              {data.map((n) => (
+                <li key={n.id}>
+                  <ListRow
+                    className={n.read_at ? undefined : s.unread}
+                    onClick={n.read_at ? undefined : () => void read(n.id)}
+                    leading={
+                      <span className={s.cover} aria-hidden>
+                        {icon(n.type)}
+                      </span>
+                    }
+                    title={n.title}
+                    meta={`${n.body} · ${formatDateTime(n.created_at)}`}
+                    trailing={
+                      n.read_at ? undefined : <Badge tone="brand">New</Badge>
+                    }
+                    aria-label={
+                      n.read_at ? undefined : `${n.title}. Mark as read`
+                    }
+                  />
+                </li>
+              ))}
+            </List>
+          ) : (
+            <EmptyState
               icon={<BellOutlined />}
               title="Your inbox is clear"
               text="New expense, friend, invite, and settlement updates will appear here."
             />
           )}
-        </Panel>
+        </Card>
       )}
-    </AppShell>
+    </>
   );
 }

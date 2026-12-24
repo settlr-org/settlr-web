@@ -49,6 +49,7 @@ export {
   ConfirmProvider,
   useConfirm,
   matchesConfirmText,
+  isFormEdit,
   ToastProvider,
   useToast,
   type ConfirmOptions,

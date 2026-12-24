@@ -1,0 +1,30 @@
+.tabs {
+  flex-basis: 100%;
+}
+.search {
+  min-height: var(--ui-control-sm);
+  width: min(100%, 260px);
+}
+.memberStack {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.memberStack > :not(:first-child):not(:last-child) {
+  margin-left: calc(-1 * var(--ui-space-3));
+}
+.memberStack > :not(:last-child) {
+  box-shadow: 0 0 0 2px var(--st-surface);
+}
+.rowSub {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ui-space-1);
+}
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}

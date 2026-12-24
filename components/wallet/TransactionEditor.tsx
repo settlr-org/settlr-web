@@ -1,6 +1,5 @@
 "use client";
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
-import Link from "../HoverLink";
 import { useRouter } from "next/navigation";
 import {
   CopyOutlined,
@@ -9,7 +8,24 @@ import {
   PlusOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
-import { Modal } from "../UI";
+import {
+  Button,
+  Chip,
+  ChipRow,
+  Dialog,
+  Field,
+  FieldRow,
+  FormActions,
+  Input,
+  Segmented,
+  Select,
+  Sheet,
+  Skeleton,
+  Stack,
+  Textarea,
+  useConfirm,
+  useLink,
+} from "../ui";
 import { apiFetch } from "../../lib/api";
 import {
   Account,
@@ -20,7 +36,6 @@ import {
   evaluateExpression,
   FetchedRates,
   formatMoney,
-  isExpression,
   minorToInput,
   Page,
   parseAmount,
@@ -41,20 +56,21 @@ import {
   utcDateInput,
 } from "../../lib/planning";
 import { errorText, fetchRatesFor, walletWrite } from "./data";
-import { Segmented } from "../RovingRadios";
+import { AmountField } from "./AmountField";
+import s from "./wallet.module.css";
 
 /** When the transaction happens: now/past, a planned due date, or repeating (creates a plan). */
 type Schedule = "paid" | "planned" | "repeat";
-const SCHEDULES: { value: Schedule; label: string }[] = [
-  { value: "paid", label: "Paid" },
-  { value: "planned", label: "Planned (due date)" },
-  { value: "repeat", label: "Repeat…" },
+const SCHEDULES: { id: Schedule; label: string }[] = [
+  { id: "paid", label: "Paid" },
+  { id: "planned", label: "Planned (due date)" },
+  { id: "repeat", label: "Repeat…" },
 ];
 
-const TYPES: { value: TxnType; label: string }[] = [
-  { value: "EXPENSE", label: "Expense" },
-  { value: "INCOME", label: "Income" },
-  { value: "TRANSFER", label: "Transfer" },
+const TYPES: { id: TxnType; label: string }[] = [
+  { id: "EXPENSE", label: "Expense" },
+  { id: "INCOME", label: "Income" },
+  { id: "TRANSFER", label: "Transfer" },
 ];
 
 /** Enter in an inline-create field runs the action instead of submitting the outer form. */
@@ -88,6 +104,8 @@ export function TransactionEditor({
   onSaved: (message: string) => void;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
+  const Link = useLink();
   const [accounts, setAccounts] = useState(
     initialAccounts.filter((a) => !a.archived),
   );
@@ -118,7 +136,6 @@ export function TransactionEditor({
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState<"" | "account" | "category" | "tag">(
     "",
   );
@@ -201,7 +218,6 @@ export function TransactionEditor({
     };
   }, [crossCurrency, currency, toCurrency]);
 
-  const amountValue = evaluateExpression(amountText);
   const amountMinor = parseAmount(amountText);
   const rate = crossCurrency
     ? resolveRate(currency, toAccount!.currency, overrides, fetched)
@@ -385,6 +401,17 @@ export function TransactionEditor({
 
   const remove = async () => {
     if (!original) return;
+    const ok = await confirm({
+      title: planning
+        ? "Delete this planned payment?"
+        : "Delete this transaction?",
+      description: planning
+        ? "Nothing has been recorded for it yet."
+        : "Account balances update at once.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await walletWrite(`/api/v1/transactions/${original.id}`, "DELETE");
@@ -425,8 +452,8 @@ export function TransactionEditor({
 
   const inlineCreate = (kind: "account" | "category" | "tag", label: string) =>
     creating === kind ? (
-      <div className="inline-create" role="group" aria-label={`New ${kind}`}>
-        <input
+      <div className={s.inlineCreate} role="group" aria-label={`New ${kind}`}>
+        <Input
           aria-label={`${label} name`}
           placeholder={`${label} name`}
           value={newName}
@@ -436,54 +463,56 @@ export function TransactionEditor({
           autoFocus
         />
         {kind === "account" && (
-          <select
+          <Select
             aria-label="Currency"
             value={newCurrency}
             onChange={(e) => setNewCurrency(e.target.value)}
+            className={s.autoWidth}
           >
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
-          </select>
+          </Select>
         )}
-        <button
+        <Button
           type="button"
-          className="button primary"
+          variant="primary"
           onClick={() => void createInline()}
         >
           Add
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="button"
           onClick={() => {
             setCreating("");
             setNewName("");
           }}
         >
           Cancel
-        </button>
+        </Button>
       </div>
     ) : null;
 
   const newButton = (kind: "account" | "category" | "tag", label: string) => (
-    <button
+    <Button
       type="button"
-      className="text-button field-action"
+      variant="ghost"
+      size="sm"
+      icon={<PlusOutlined />}
       aria-expanded={creating === kind}
       onClick={() => {
         setCreating(creating === kind ? "" : kind);
         setNewName("");
       }}
     >
-      <PlusOutlined /> New {label}
-    </button>
+      New {label}
+    </Button>
   );
 
   const heading = loanManaged
     ? "Loan transaction"
     : original
-      ? `Edit ${planning ? "planned " : ""}${TYPES.find((t) => t.value === type)?.label.toLowerCase()}`
+      ? `Edit ${planning ? "planned " : ""}${TYPES.find((t) => t.id === type)?.label.toLowerCase()}`
       : schedule === "repeat"
         ? "Plan a repeating payment"
         : type === "TRANSFER"
@@ -492,41 +521,44 @@ export function TransactionEditor({
 
   if (loanManaged && original)
     return (
-      <Modal
+      <Dialog
         title={heading}
-        subtitle="Loan bookings follow their loan, so they can't be edited here."
+        description="Loan bookings follow their loan, so they can't be edited here."
         onClose={onClose}
-      >
-        <div className="stack-form">
-          <p className="warning-note">
-            <LockOutlined aria-hidden="true" />{" "}
-            {original.title || "This booking"} ·{" "}
-            {formatMoney(original.amount, original.currency)}. Change the
-            amount, date or account on the loan record instead.
-          </p>
-          <div className="modal-actions">
-            <button type="button" className="button full" onClick={onClose}>
+        actions={
+          <Stack direction="row" gap={2}>
+            <Button full type="button" onClick={onClose}>
               Close
-            </button>
+            </Button>
             {original.loan_id && (
-              <Link
-                className="button primary full"
+              <Button
+                full
+                variant="primary"
                 href={`/wallet/loans/${original.loan_id}`}
                 onClick={onClose}
               >
                 Open the loan
-              </Link>
+              </Button>
             )}
-          </div>
-        </div>
-      </Modal>
+          </Stack>
+        }
+      >
+        <p className={s.note}>
+          <LockOutlined aria-hidden="true" />
+          <span>
+            {original.title || "This booking"} ·{" "}
+            {formatMoney(original.amount, original.currency)}. Change the
+            amount, date or account on the loan record instead.
+          </span>
+        </p>
+      </Dialog>
     );
 
   return (
-    <Modal
+    <Sheet
       wide
       title={heading}
-      subtitle={
+      description={
         schedule === "repeat"
           ? "Creates a planned payment that repeats. Amounts accept sums like 1200*4."
           : "Amounts accept sums like 1200*4. Enter saves."
@@ -534,364 +566,370 @@ export function TransactionEditor({
       onClose={onClose}
     >
       {!loaded ? (
-        <p className="muted-copy">Loading…</p>
+        <Stack gap={3} aria-busy="true" aria-label="Loading transaction">
+          <Skeleton height={44} />
+          <Skeleton height={52} />
+          <Skeleton height={44} width="60%" />
+          <Skeleton height={44} />
+        </Stack>
       ) : (
-        <form className="txn-editor" onSubmit={submit} noValidate>
-          <Segmented
-            className="txn-type"
-            label="Transaction type"
-            options={TYPES}
-            value={type}
-            onChange={setType}
-          />
-
-          {!original && (
+        <form onSubmit={submit} noValidate>
+          <Stack gap={4}>
             <Segmented
-              className="txn-schedule"
-              label="When"
-              options={SCHEDULES}
-              value={schedule}
-              onChange={setSchedule}
+              label="Transaction type"
+              options={TYPES}
+              value={type}
+              onChange={setType}
             />
-          )}
 
-          <label className="amount-entry">
-            <span>Amount ({currency})</span>
-            <input
-              data-autofocus
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0.00"
+            {!original && (
+              <Segmented
+                label="When"
+                options={SCHEDULES}
+                value={schedule}
+                onChange={setSchedule}
+              />
+            )}
+
+            <AmountField
+              label="Amount"
+              currency={currency}
               value={amountText}
-              onChange={(e) => setAmountText(e.target.value)}
-              aria-describedby="txn-amount-result"
-              aria-invalid={Boolean(amountText) && amountValue === null}
+              onChange={setAmountText}
+              autoFocus
+              large
             />
-            <small id="txn-amount-result" aria-live="polite">
-              {amountText && amountValue === null
-                ? "Not a valid amount or sum"
-                : isExpression(amountText) && amountMinor
-                  ? `= ${formatMoney(amountMinor, currency)}`
-                  : " "}
-            </small>
-          </label>
 
-          <div className="form-grid">
-            <div className="field">
-              <div className="field-head">
-                <label htmlFor="txn-account">
-                  {type === "TRANSFER" ? "From account" : "Account"}
-                </label>
-                {newButton("account", "account")}
-              </div>
-              <select
-                id="txn-account"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                {planning && type !== "TRANSFER" ? (
-                  <option value="">No account — choose when paying</option>
-                ) : (
-                  !accounts.length && <option value="">No accounts yet</option>
-                )}
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {a.currency}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {type === "TRANSFER" ? (
-              <div className="field">
-                <label htmlFor="txn-to-account">To account</label>
-                <select
-                  id="txn-to-account"
-                  value={toAccountId}
-                  onChange={(e) => {
-                    setToAccountId(e.target.value);
-                    setToAmountTouched(false);
-                  }}
-                >
-                  <option value="">Choose an account</option>
-                  {accounts
-                    .filter((a) => a.id !== accountId)
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {a.currency}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            ) : (
-              <div className="field">
-                <div className="field-head">
-                  <label htmlFor="txn-category">Category</label>
-                  {newButton("category", "category")}
+            <FieldRow>
+              <Stack gap={1}>
+                <div className={s.fieldHead}>
+                  <span className={s.pickerLabel}>
+                    {type === "TRANSFER" ? "From account" : "Account"}
+                  </span>
+                  {newButton("account", "account")}
                 </div>
-                <select
-                  id="txn-category"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                <Select
+                  aria-label={type === "TRANSFER" ? "From account" : "Account"}
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
                 >
-                  <option value="">No category</option>
-                  {sortedCategories.map(([group, list]) => (
-                    <optgroup key={group} label={group}>
-                      {list.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
+                  {planning && type !== "TRANSFER" ? (
+                    <option value="">No account — choose when paying</option>
+                  ) : (
+                    !accounts.length && (
+                      <option value="">No accounts yet</option>
+                    )
+                  )}
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} · {a.currency}
+                    </option>
+                  ))}
+                </Select>
+              </Stack>
+              {type === "TRANSFER" ? (
+                <Field label="To account">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={toAccountId}
+                      onChange={(e) => {
+                        setToAccountId(e.target.value);
+                        setToAmountTouched(false);
+                      }}
+                    >
+                      <option value="">Choose an account</option>
+                      {accounts
+                        .filter((acc) => acc.id !== accountId)
+                        .map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.name} · {acc.currency}
+                          </option>
+                        ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : (
+                <Stack gap={1}>
+                  <div className={s.fieldHead}>
+                    <span className={s.pickerLabel}>Category</span>
+                    {newButton("category", "category")}
+                  </div>
+                  <Select
+                    aria-label="Category"
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                  >
+                    <option value="">No category</option>
+                    {sortedCategories.map(([group, list]) => (
+                      <optgroup key={group} label={group}>
+                        {list.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </Select>
+                </Stack>
+              )}
+            </FieldRow>
+            {planning && !accountId && type !== "TRANSFER" && (
+              <Field label="Currency">
+                {(a) => (
+                  <Select
+                    {...a}
+                    value={currencyChoice}
+                    onChange={(e) => setCurrencyChoice(e.target.value)}
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
+            {(creating === "account" || creating === "category") &&
+              inlineCreate(
+                creating,
+                creating === "account" ? "Account" : "Category",
+              )}
+
+            {crossCurrency && (
+              <Field
+                label={`Amount received (${toAccount!.currency})`}
+                hint={
+                  <span className={s.fieldHead}>
+                    <span>
+                      {rate
+                        ? `1 ${currency} = ${Number(rate.rate.toPrecision(6))} ${toAccount!.currency} (${rate.source === "override" ? "your rate" : "fetched rate"})`
+                        : "No exchange rate available — type the amount received."}
+                    </span>
+                    {toAmountTouched && computedToAmount && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setToAmountTouched(false)}
+                      >
+                        Use rate
+                      </Button>
+                    )}
+                  </span>
+                }
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={shownToAmount}
+                    placeholder="0.00"
+                    onChange={(e) => {
+                      setToAmountTouched(true);
+                      setToAmountText(e.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            )}
+
+            <FieldRow>
+              <Field label="Title" optional>
+                {(a) => (
+                  <Input
+                    {...a}
+                    value={title}
+                    maxLength={200}
+                    placeholder={
+                      type === "INCOME"
+                        ? "Salary, refund…"
+                        : type === "TRANSFER"
+                          ? "Top up, savings…"
+                          : "Groceries, rent…"
+                    }
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                )}
+              </Field>
+              {planning ? (
+                <Field
+                  label={schedule === "repeat" ? "First payment" : "Due date"}
+                >
+                  {(a) => (
+                    <Input
+                      {...a}
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      required
+                    />
+                  )}
+                </Field>
+              ) : (
+                <Field label="Date and time">
+                  {(a) => (
+                    <Input
+                      {...a}
+                      type="datetime-local"
+                      value={when}
+                      onChange={(e) => setWhen(e.target.value)}
+                      required
+                    />
+                  )}
+                </Field>
+              )}
+            </FieldRow>
+            {schedule === "repeat" && (
+              <Field
+                label="Repeat every"
+                hint={
+                  <>
+                    {cadenceLabel({
+                      one_time: false,
+                      interval_n: Number(repeatN) || 1,
+                      interval_unit: repeatUnit,
+                    })}
+                    {" · "}
+                    <Link href="/wallet/planned">Manage plans</Link>
+                  </>
+                }
+              >
+                {(a) => (
+                  <div className={s.intervalRow}>
+                    <Input
+                      {...a}
+                      type="number"
+                      min={1}
+                      max={1000}
+                      inputMode="numeric"
+                      value={repeatN}
+                      onChange={(e) => setRepeatN(e.target.value)}
+                    />
+                    <Select
+                      aria-label="Unit"
+                      value={repeatUnit}
+                      onChange={(e) =>
+                        setRepeatUnit(e.target.value as IntervalUnit)
+                      }
+                    >
+                      {INTERVAL_UNITS.map((u) => (
+                        <option key={u.value} value={u.value}>
+                          {u.label}
                         </option>
                       ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-          {planning && !accountId && type !== "TRANSFER" && (
-            <label>
-              Currency
-              <select
-                value={currencyChoice}
-                onChange={(e) => setCurrencyChoice(e.target.value)}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(creating === "account" || creating === "category") &&
-            inlineCreate(
-              creating,
-              creating === "account" ? "Account" : "Category",
+                    </Select>
+                  </div>
+                )}
+              </Field>
             )}
 
-          {crossCurrency && (
-            <div className="field">
-              <div className="field-head">
-                <label htmlFor="txn-to-amount">
-                  Amount received ({toAccount!.currency})
-                </label>
-                {toAmountTouched && computedToAmount && (
-                  <button
+            <fieldset className={s.fieldset}>
+              <legend className={s.srOnly}>Tags</legend>
+              <div className={s.fieldHead}>
+                <span className={s.pickerLabel} aria-hidden="true">
+                  Tags
+                </span>
+                {newButton("tag", "tag")}
+              </div>
+              <ChipRow label="Tags">
+                {tags.map((tag) => {
+                  const on = tagIds.includes(tag.id);
+                  return (
+                    <Chip
+                      key={tag.id}
+                      selected={on}
+                      icon={
+                        <i
+                          className={s.dot}
+                          style={{ ["--dot" as string]: colourCss(tag.color) }}
+                          aria-hidden="true"
+                        />
+                      }
+                      onClick={() =>
+                        setTagIds(
+                          on
+                            ? tagIds.filter((x) => x !== tag.id)
+                            : [...tagIds, tag.id],
+                        )
+                      }
+                    >
+                      #{tag.name}
+                    </Chip>
+                  );
+                })}
+                {!tags.length && creating !== "tag" && (
+                  <span className={s.share}>No tags yet.</span>
+                )}
+              </ChipRow>
+              {creating === "tag" && inlineCreate("tag", "Tag")}
+            </fieldset>
+
+            <Field label="Description" optional>
+              {(a) => (
+                <Textarea
+                  {...a}
+                  value={description}
+                  maxLength={2000}
+                  placeholder="Optional note"
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              )}
+            </Field>
+
+            {(original || (!planning && type === "EXPENSE")) && (
+              <div className={s.otherActions}>
+                {original && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      icon={<DeleteOutlined />}
+                      disabled={busy}
+                      onClick={() => void remove()}
+                    >
+                      Delete
+                    </Button>
+                    {!planning && (
+                      <Button
+                        type="button"
+                        icon={<CopyOutlined />}
+                        disabled={busy}
+                        onClick={() => void duplicate()}
+                      >
+                        Duplicate
+                      </Button>
+                    )}
+                  </>
+                )}
+                {!original && !planning && type === "EXPENSE" && (
+                  <Button
                     type="button"
-                    className="text-button field-action"
-                    onClick={() => setToAmountTouched(false)}
+                    icon={<TeamOutlined />}
+                    onClick={splitWithGroup}
                   >
-                    Use rate
-                  </button>
+                    Split with a group
+                  </Button>
                 )}
               </div>
-              <input
-                id="txn-to-amount"
-                inputMode="decimal"
-                autoComplete="off"
-                value={shownToAmount}
-                placeholder="0.00"
-                onChange={(e) => {
-                  setToAmountTouched(true);
-                  setToAmountText(e.target.value);
-                }}
-                aria-describedby="txn-rate-note"
-              />
-              <small id="txn-rate-note" className="muted-copy">
-                {rate
-                  ? `1 ${currency} = ${Number(rate.rate.toPrecision(6))} ${toAccount!.currency} (${rate.source === "override" ? "your rate" : "fetched rate"})`
-                  : "No exchange rate available — type the amount received."}
-              </small>
-            </div>
-          )}
-
-          <div className="form-grid">
-            <label>
-              Title
-              <input
-                value={title}
-                maxLength={200}
-                placeholder={
-                  type === "INCOME"
-                    ? "Salary, refund…"
-                    : type === "TRANSFER"
-                      ? "Top up, savings…"
-                      : "Groceries, rent…"
-                }
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-            {planning ? (
-              <label>
-                {schedule === "repeat" ? "First payment" : "Due date"}
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  required
-                />
-              </label>
-            ) : (
-              <label>
-                Date and time
-                <input
-                  type="datetime-local"
-                  value={when}
-                  onChange={(e) => setWhen(e.target.value)}
-                  required
-                />
-              </label>
             )}
-          </div>
-          {schedule === "repeat" && (
-            <div className="interval-row">
-              <label htmlFor="txn-every">Repeat every</label>
-              <input
-                id="txn-every"
-                type="number"
-                min={1}
-                max={1000}
-                inputMode="numeric"
-                value={repeatN}
-                onChange={(e) => setRepeatN(e.target.value)}
-              />
-              <select
-                aria-label="Unit"
-                value={repeatUnit}
-                onChange={(e) => setRepeatUnit(e.target.value as IntervalUnit)}
-              >
-                {INTERVAL_UNITS.map((u) => (
-                  <option key={u.value} value={u.value}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-              <span className="muted-copy">
-                {cadenceLabel({
-                  one_time: false,
-                  interval_n: Number(repeatN) || 1,
-                  interval_unit: repeatUnit,
-                })}
-                {" · "}
-                <Link href="/wallet/planned" className="inline-link">
-                  Manage plans
-                </Link>
-              </span>
-            </div>
-          )}
 
-          <fieldset className="tag-field">
-            <div className="field-head">
-              <legend>Tags</legend>
-              {newButton("tag", "tag")}
-            </div>
-            <div className="chip-row">
-              {tags.map((tag) => {
-                const on = tagIds.includes(tag.id);
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    className={on ? "chip active" : "chip"}
-                    aria-pressed={on}
-                    style={{ ["--chip" as string]: colourCss(tag.color) }}
-                    onClick={() =>
-                      setTagIds(
-                        on
-                          ? tagIds.filter((x) => x !== tag.id)
-                          : [...tagIds, tag.id],
-                      )
-                    }
-                  >
-                    # {tag.name}
-                  </button>
-                );
-              })}
-              {!tags.length && creating !== "tag" && (
-                <span className="muted-copy">No tags yet.</span>
-              )}
-            </div>
-            {creating === "tag" && inlineCreate("tag", "Tag")}
-          </fieldset>
-
-          <label>
-            Description
-            <textarea
-              value={description}
-              maxLength={2000}
-              placeholder="Optional note"
-              onChange={(e) => setDescription(e.target.value)}
+            <FormActions
+              error={error}
+              primary={
+                <Button variant="primary" type="submit" loading={busy}>
+                  {original ? "Save changes" : "Save"}
+                </Button>
+              }
+              secondary={
+                <Button type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+              }
             />
-          </label>
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {confirmDelete ? (
-            <div className="confirm-inline" role="group" aria-label="Confirm">
-              <p>
-                {planning
-                  ? "Delete this planned payment? Nothing has been recorded for it yet."
-                  : "Delete this transaction? Account balances update at once."}
-              </p>
-              <div className="button-row">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => setConfirmDelete(false)}
-                  autoFocus
-                >
-                  Keep it
-                </button>
-                <button
-                  type="button"
-                  className="button danger"
-                  disabled={busy}
-                  onClick={() => void remove()}
-                >
-                  <DeleteOutlined /> Delete
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="editor-actions">
-              {original && (
-                <>
-                  <button
-                    type="button"
-                    className="button danger"
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <DeleteOutlined /> Delete
-                  </button>
-                  {!planning && (
-                    <button
-                      type="button"
-                      className="button"
-                      disabled={busy}
-                      onClick={() => void duplicate()}
-                    >
-                      <CopyOutlined /> Duplicate
-                    </button>
-                  )}
-                </>
-              )}
-              {!original && !planning && type === "EXPENSE" && (
-                <button
-                  type="button"
-                  className="button"
-                  onClick={splitWithGroup}
-                >
-                  <TeamOutlined /> Split with a group
-                </button>
-              )}
-              <button className="button primary editor-save" disabled={busy}>
-                {busy ? "Saving…" : original ? "Save changes" : "Save"}
-              </button>
-            </div>
-          )}
+          </Stack>
         </form>
       )}
-    </Modal>
+    </Sheet>
   );
 }

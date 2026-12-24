@@ -27,7 +27,6 @@ import {
 } from "react";
 import HoverLink from "../HoverLink";
 import { useSession } from "../SessionProvider";
-import { ConfirmationProvider } from "../UI";
 import {
   Avatar,
   Button,
@@ -228,9 +227,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     <UiProvider link={HoverLink}>
       <ConfirmProvider>
         {/* The old provider stays until every page uses useConfirm. */}
-        <ConfirmationProvider>
-          <ToastProvider>{node}</ToastProvider>
-        </ConfirmationProvider>
+        <ToastProvider>{node}</ToastProvider>
       </ConfirmProvider>
     </UiProvider>
   );

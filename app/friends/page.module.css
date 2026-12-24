@@ -1,0 +1,20 @@
+.search {
+  display: flex;
+  gap: var(--ui-space-3);
+  align-items: flex-end;
+}
+.search > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.results {
+  margin: var(--ui-space-4) calc(-1 * var(--ui-space-5))
+    calc(-1 * var(--ui-space-5));
+  border-top: 1px solid var(--st-divider);
+}
+@media (max-width: 600px) {
+  .search {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

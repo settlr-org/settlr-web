@@ -1,0 +1,251 @@
+/* Shared styles for the wallet components; tokens and scales only. */
+
+/* ItemTile: a coloured square holding an item's icon. */
+.tile {
+  --tile: var(--st-chart1);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--tile) 18%, var(--st-surface));
+  color: color-mix(in srgb, var(--tile) 72%, var(--st-ink));
+  border: 1px solid color-mix(in srgb, var(--tile) 30%, transparent);
+}
+.tileMd {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+.tileSm {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+/* ScaledAmount: a headline figure that steps down when very long. */
+.scaled {
+  font: var(--ui-title);
+  font-family: var(--ui-font-data);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.scaled[data-amount-scale="long"] {
+  font-size: 18px;
+  line-height: 24px;
+}
+.scaled[data-amount-scale="huge"] {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* Summary cards */
+.statHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--st-warning);
+}
+.missing a {
+  color: var(--st-primary);
+}
+
+/* Ledger rows */
+.ledgerMeta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-2);
+}
+.tagBadge {
+  --chip: var(--st-chart1);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  font: var(--ui-caption);
+  background: color-mix(in srgb, var(--chip) 16%, var(--st-surface));
+  color: color-mix(in srgb, var(--chip) 70%, var(--st-ink));
+}
+.dot {
+  --dot: var(--st-chart1);
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+  flex: none;
+}
+.share {
+  font: var(--ui-caption);
+  font-weight: 400;
+  color: var(--ui-muted-strong);
+}
+
+/* History panel */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--ui-space-3);
+  align-items: end;
+  margin-bottom: var(--ui-space-3);
+}
+.loadMore {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-top: 1px solid var(--st-divider);
+}
+
+/* Pickers */
+.pickerLabel {
+  font: var(--ui-meta);
+  font-weight: 600;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.swatch {
+  --swatch: var(--st-chart1);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid var(--st-surface);
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--st-border);
+  cursor: pointer;
+  padding: 0;
+}
+.swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--st-ink);
+}
+.swatch:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+.iconChoice {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.iconChoice[aria-checked="true"] {
+  border-color: var(--st-ink);
+}
+.iconChoice:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+/* Amount entry */
+.amountLarge {
+  font-family: var(--ui-font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  min-height: 52px;
+}
+
+/* Transaction editor */
+.fieldHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.inlineCreate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-surface-muted);
+}
+.inlineCreate > :first-child {
+  flex: 1 1 160px;
+}
+.intervalRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.intervalRow input {
+  width: 96px;
+}
+.intervalRow select {
+  width: auto;
+}
+.note {
+  display: flex;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-warning-soft);
+  color: var(--st-warning);
+  font: var(--ui-meta);
+}
+.note a {
+  color: inherit;
+  font-weight: 600;
+}
+.otherActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+/* Settings */
+.rateForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--ui-space-3);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-3);
+}
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.autoWidth {
+  width: auto;
+}

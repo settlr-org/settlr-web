@@ -1,11 +1,19 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
 import { CheckOutlined, MailOutlined } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
-import { ErrorState, Panel, PanelTitle } from "../../../components/UI";
-import { apiFetch, ApiError } from "../../../lib/api";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useSession } from "../../../components/SessionProvider";
+import { PageTitle } from "../../../components/shell/AppShell";
+import {
+  Button,
+  Card,
+  InlineError,
+  PageHeader,
+  Skeleton,
+  Stack,
+} from "../../../components/ui";
+import { ApiError, apiFetch } from "../../../lib/api";
+import s from "./page.module.css";
 
 export default function AcceptInvitation() {
   const { token } = useParams<{ token: string }>();
@@ -44,28 +52,51 @@ export default function AcceptInvitation() {
     }
   };
   return (
-    <AppShell
-      title="Settlr invitation"
-      eyebrow="YOU’RE INVITED"
-      description="Sign in with the invited email to join the shared group."
-    >
-      <Panel className="focused-panel">
-        <PanelTitle
+    <>
+      <PageTitle title="Settlr invitation" />
+      <div className={s.wrap}>
+        <PageHeader
+          eyebrow="You’re invited"
           title="Ready to join?"
-          meta="The invitation must match the email on your Settlr account."
+          description="The invitation must match the email on your Settlr account."
         />
-        {error && <ErrorState message={error} />}
-        <div className="invite-accept">
-          <MailOutlined />
-          <p>
-            Accepting adds you to the group and keeps you connected with the
-            person who invited you.
-          </p>
-          <button className="button primary" onClick={accept} disabled={busy}>
-            <CheckOutlined /> {busy ? "Joining…" : "Accept invitation"}
-          </button>
-        </div>
-      </Panel>
-    </AppShell>
+        <Card hero>
+          {loading || !user ? (
+            <Stack gap={3} align="center">
+              <Skeleton width={56} height={56} circle />
+              <Skeleton width="70%" height={16} />
+              <Skeleton width="50%" height={44} />
+            </Stack>
+          ) : (
+            <Stack gap={4} align="center" className={s.body}>
+              <span className={s.glyph} aria-hidden>
+                <MailOutlined />
+              </span>
+              <p className={s.copy}>
+                Accepting adds you to the group and keeps you connected with the
+                person who invited you. You are signed in as{" "}
+                <strong>{user.email}</strong>.
+              </p>
+              {error && (
+                <InlineError message={error} onDismiss={() => setError("")} />
+              )}
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<CheckOutlined />}
+                loading={busy}
+                onClick={() => void accept()}
+                data-testid="invite-accept"
+              >
+                {busy ? "Joining…" : "Accept invitation"}
+              </Button>
+              <Button variant="ghost" href="/overview">
+                Not now
+              </Button>
+            </Stack>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }

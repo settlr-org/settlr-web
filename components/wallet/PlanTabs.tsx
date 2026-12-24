@@ -1,37 +1,31 @@
 "use client";
-import Link from "../HoverLink";
-import { usePathname } from "next/navigation";
-import { ArrowLeftOutlined } from "@ant-design/icons";
+import { usePathname, useRouter } from "next/navigation";
+import { Tabs } from "../ui";
 
 const TABS = [
-  { href: "/wallet/budgets", label: "Budgets" },
-  { href: "/wallet/planned", label: "Planned" },
-  { href: "/wallet/loans", label: "Loans" },
-];
+  { id: "budgets", label: "Budgets", href: "/wallet/budgets" },
+  { id: "planned", label: "Planned", href: "/wallet/planned" },
+  { id: "loans", label: "Loans", href: "/wallet/loans" },
+] as const;
+type PlanTab = (typeof TABS)[number]["id"];
 
-/** Budgets / Planned / Loans switcher shown on the planning pages. */
-export function PlanTabs() {
+/** Budgets / Planned / Loans switcher shown in the header of the planning pages. */
+export function PlanTabs({ className }: { className?: string }) {
   const path = usePathname();
+  const router = useRouter();
+  const current: PlanTab =
+    TABS.find((tab) => path === tab.href || path.startsWith(`${tab.href}/`))
+      ?.id ?? "budgets";
   return (
-    <div className="plan-tabs-bar">
-      <Link href="/wallet" className="back-link">
-        <ArrowLeftOutlined /> Wallet
-      </Link>
-      <nav className="plan-tabs" aria-label="Planning">
-        {TABS.map((tab) => {
-          const current = path === tab.href || path.startsWith(`${tab.href}/`);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={current ? "active" : undefined}
-              aria-current={current ? "page" : undefined}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
+    <Tabs<PlanTab>
+      label="Planning"
+      className={className}
+      tabs={TABS.map(({ id, label }) => ({ id, label }))}
+      value={current}
+      onChange={(id) => {
+        const tab = TABS.find((t) => t.id === id);
+        if (tab && tab.id !== current) router.push(tab.href);
+      }}
+    />
   );
 }

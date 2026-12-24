@@ -1,6 +1,17 @@
 "use client";
 import { FormEvent, useState } from "react";
-import { Modal } from "../../UI";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  ChipRow,
+  Field,
+  FieldRow,
+  FormActions,
+  Input,
+  Sheet,
+  Stack,
+} from "../../ui";
 import { clearFilters, type ReportFilters } from "../../../lib/reports";
 import {
   parseAmount,
@@ -31,25 +42,20 @@ function Checks({
   onToggle: (id: string) => void;
 }) {
   return (
-    <fieldset className="filter-group">
-      <legend>{legend}</legend>
-      {items.length === 0 ? (
-        <p className="muted-copy">None yet.</p>
-      ) : (
-        <div className="filter-checks">
+    <Field label={legend} hint={items.length === 0 ? "None yet." : undefined}>
+      {items.length > 0 && (
+        <Stack gap={1}>
           {items.map((item) => (
-            <label key={item.id} className="check-label">
-              <input
-                type="checkbox"
-                checked={selected.includes(item.id)}
-                onChange={() => onToggle(item.id)}
-              />
-              {item.name}
-            </label>
+            <Checkbox
+              key={item.id}
+              label={item.name}
+              checked={selected.includes(item.id)}
+              onChange={() => onToggle(item.id)}
+            />
           ))}
-        </div>
+        </Stack>
       )}
-    </fieldset>
+    </Field>
   );
 }
 
@@ -99,148 +105,154 @@ export function FilterSheet({
   };
 
   return (
-    <Modal
+    <Sheet
       wide
       guardDirty={false}
       title="Filters"
-      subtitle="Narrow the report. The same filters apply to the chart, the totals and the list."
+      description="Narrow the report. The same filters apply to the chart, the totals and the list."
       onClose={onClose}
     >
-      <form className="filter-sheet" onSubmit={submit} noValidate>
-        <fieldset className="filter-group">
-          <legend>Type</legend>
-          <div className="chip-row">
-            {TYPES.map((t) => {
-              const on = draft.types.includes(t.value);
-              return (
-                <button
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          <Field label="Type">
+            <ChipRow label="Type">
+              {TYPES.map((t) => (
+                <Chip
                   key={t.value}
-                  type="button"
-                  className={on ? "chip active" : "chip"}
-                  aria-pressed={on}
+                  selected={draft.types.includes(t.value)}
                   onClick={() =>
                     set({ types: toggle(draft.types, t.value) as TxnType[] })
                   }
                 >
                   {t.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-        <Checks
-          legend="Accounts"
-          items={accounts.map((a) => ({ id: a.id, name: a.name }))}
-          selected={draft.accounts}
-          onToggle={(id) => set({ accounts: toggle(draft.accounts, id) })}
-        />
-        <Checks
-          legend="Categories"
-          items={[
-            { id: "none", name: "Uncategorized" },
-            ...categories.map((c) => ({ id: c.id, name: c.name })),
-          ]}
-          selected={draft.categories}
-          onToggle={(id) => set({ categories: toggle(draft.categories, id) })}
-        />
-        <Checks
-          legend="Only with tags"
-          items={tags.map((t) => ({ id: t.id, name: `#${t.name}` }))}
-          selected={draft.tags}
-          onToggle={(id) => set({ tags: toggle(draft.tags, id) })}
-        />
-        <Checks
-          legend="Without tags"
-          items={tags.map((t) => ({ id: t.id, name: `#${t.name}` }))}
-          selected={draft.exclTags}
-          onToggle={(id) => set({ exclTags: toggle(draft.exclTags, id) })}
-        />
-        <div className="form-grid">
-          <label>
-            Minimum amount
-            <input
-              inputMode="decimal"
-              value={draft.min}
-              onChange={(e) => set({ min: e.target.value })}
-              placeholder="0.00"
-            />
-          </label>
-          <label>
-            Maximum amount
-            <input
-              inputMode="decimal"
-              value={draft.max}
-              onChange={(e) => set({ max: e.target.value })}
-              placeholder="No limit"
-            />
-          </label>
-          <label>
-            Keywords (all must match)
-            <input
-              value={draft.q}
-              maxLength={200}
-              onChange={(e) => set({ q: e.target.value })}
-              placeholder="rent march"
-            />
-          </label>
-          <label>
-            Exclude keywords (any excludes)
-            <input
-              value={draft.exclQ}
-              maxLength={200}
-              onChange={(e) => set({ exclQ: e.target.value })}
-              placeholder="refund"
-            />
-          </label>
-        </div>
-        <fieldset className="filter-group">
-          <legend>Include</legend>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={draft.groupShares}
-              onChange={(e) => set({ groupShares: e.target.checked })}
-            />
-            Group shares
-          </label>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={draft.planned === "all"}
-              onChange={(e) =>
-                set({ planned: e.target.checked ? "all" : "false" })
-              }
-            />
-            Planned (not yet paid)
-          </label>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={draft.hideAdjustments}
-              onChange={(e) => set({ hideAdjustments: e.target.checked })}
-            />
-            Hide adjustments (opening balances, corrections)
-          </label>
-        </fieldset>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="button"
-            onClick={() => setDraft(clearFilters(draft))}
-          >
-            Reset
-          </button>
-          <button type="button" className="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="button primary">Apply filters</button>
-        </div>
+                </Chip>
+              ))}
+            </ChipRow>
+          </Field>
+          <Checks
+            legend="Accounts"
+            items={accounts.map((a) => ({ id: a.id, name: a.name }))}
+            selected={draft.accounts}
+            onToggle={(id) => set({ accounts: toggle(draft.accounts, id) })}
+          />
+          <Checks
+            legend="Categories"
+            items={[
+              { id: "none", name: "Uncategorized" },
+              ...categories.map((c) => ({ id: c.id, name: c.name })),
+            ]}
+            selected={draft.categories}
+            onToggle={(id) => set({ categories: toggle(draft.categories, id) })}
+          />
+          <Checks
+            legend="Only with tags"
+            items={tags.map((t) => ({ id: t.id, name: `#${t.name}` }))}
+            selected={draft.tags}
+            onToggle={(id) => set({ tags: toggle(draft.tags, id) })}
+          />
+          <Checks
+            legend="Without tags"
+            items={tags.map((t) => ({ id: t.id, name: `#${t.name}` }))}
+            selected={draft.exclTags}
+            onToggle={(id) => set({ exclTags: toggle(draft.exclTags, id) })}
+          />
+          <FieldRow>
+            <Field label="Minimum amount">
+              {(a) => (
+                <Input
+                  {...a}
+                  name="min"
+                  inputMode="decimal"
+                  value={draft.min}
+                  onChange={(e) => set({ min: e.target.value })}
+                  placeholder="0.00"
+                />
+              )}
+            </Field>
+            <Field label="Maximum amount">
+              {(a) => (
+                <Input
+                  {...a}
+                  name="max"
+                  inputMode="decimal"
+                  value={draft.max}
+                  onChange={(e) => set({ max: e.target.value })}
+                  placeholder="No limit"
+                />
+              )}
+            </Field>
+          </FieldRow>
+          <FieldRow>
+            <Field label="Keywords (all must match)">
+              {(a) => (
+                <Input
+                  {...a}
+                  name="q"
+                  value={draft.q}
+                  maxLength={200}
+                  onChange={(e) => set({ q: e.target.value })}
+                  placeholder="rent march"
+                />
+              )}
+            </Field>
+            <Field label="Exclude keywords (any excludes)">
+              {(a) => (
+                <Input
+                  {...a}
+                  name="excl_q"
+                  value={draft.exclQ}
+                  maxLength={200}
+                  onChange={(e) => set({ exclQ: e.target.value })}
+                  placeholder="refund"
+                />
+              )}
+            </Field>
+          </FieldRow>
+          <Field label="Include">
+            <Stack gap={1}>
+              <Checkbox
+                label="Group shares"
+                checked={draft.groupShares}
+                onChange={(e) => set({ groupShares: e.target.checked })}
+              />
+              <Checkbox
+                label="Planned (not yet paid)"
+                checked={draft.planned === "all"}
+                onChange={(e) =>
+                  set({ planned: e.target.checked ? "all" : "false" })
+                }
+              />
+              <Checkbox
+                label="Hide adjustments (opening balances, corrections)"
+                checked={draft.hideAdjustments}
+                onChange={(e) => set({ hideAdjustments: e.target.checked })}
+              />
+            </Stack>
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit">
+                Apply filters
+              </Button>
+            }
+            secondary={
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setDraft(clearFilters(draft))}
+                >
+                  Reset
+                </Button>
+                <Button type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+              </>
+            }
+          />
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }

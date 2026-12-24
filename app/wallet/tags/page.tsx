@@ -1,22 +1,31 @@
 "use client";
 import { FormEvent, useState } from "react";
-import Link from "../../../components/HoverLink";
 import {
-  ArrowLeftOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
   TagsOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
+import { PageTitle } from "../../../components/shell/AppShell";
 import {
-  Empty,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
   ErrorState,
-  Loading,
-  Panel,
-  PanelTitle,
-  useConfirmation,
-} from "../../../components/UI";
+  Field,
+  FormActions,
+  IconButton,
+  InlineError,
+  Input,
+  List,
+  ListRow,
+  PageHeader,
+  SkeletonRows,
+  Stack,
+  useConfirm,
+  useToast,
+} from "../../../components/ui";
 import {
   errorText,
   useWalletRefs,
@@ -28,10 +37,13 @@ import { suggestColour, Tag } from "../../../lib/wallet";
 import { plural } from "../../../lib/format";
 
 export default function TagsPage() {
-  const requestConfirmation = useConfirmation();
+  const confirm = useConfirm();
+  const toast = useToast();
   const { refs, error, setError, reload } = useWalletRefs();
   const [editing, setEditing] = useState<Tag>();
-  const [notice, setNotice] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [busy, setBusy] = useState(false);
   const tags = refs?.tags ?? [];
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
@@ -39,6 +51,8 @@ export default function TagsPage() {
     const form = event.currentTarget;
     const name = String(new FormData(form).get("name") || "").trim();
     if (!name) return;
+    setBusy(true);
+    setCreateError("");
     try {
       await walletWrite("/api/v1/tags", "POST", {
         name,
@@ -46,16 +60,19 @@ export default function TagsPage() {
         icon: "tag",
       });
       form.reset();
-      setNotice(`Tag “${name}” created.`);
+      setCreating(false);
+      toast({ message: `Tag “${name}” created.` });
       await reload();
     } catch (cause) {
-      setError(errorText(cause, "Could not create the tag."));
+      setCreateError(errorText(cause, "Could not create the tag."));
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (tag: Tag) => {
     if (
-      !(await requestConfirmation({
+      !(await confirm({
         title: `Delete “${tag.name}”?`,
         description: "It is removed from every transaction that uses it.",
         confirmLabel: "Delete tag",
@@ -65,7 +82,7 @@ export default function TagsPage() {
       return;
     try {
       await walletWrite(`/api/v1/tags/${tag.id}`, "DELETE");
-      setNotice(`Tag “${tag.name}” deleted.`);
+      toast({ message: `Tag “${tag.name}” deleted.` });
       await reload();
     } catch (cause) {
       setError(errorText(cause, "Could not delete the tag."));
@@ -73,79 +90,140 @@ export default function TagsPage() {
   };
 
   return (
-    <AppShell
-      title="Tags"
-      eyebrow="WALLET"
-      description="Cross-cutting labels such as #trip or #work for any transaction."
-    >
-      <div className="detail-toolbar">
-        <Link href="/wallet" className="back-link">
-          <ArrowLeftOutlined /> Wallet
-        </Link>
-      </div>
-      {error && <ErrorState message={error} retry={() => void reload()} />}
-      {notice && (
-        <div className="success-banner" role="status">
-          {notice}
-        </div>
-      )}
+    <>
+      <PageTitle title="Tags" />
+      <PageHeader
+        back={{ href: "/wallet", label: "Wallet" }}
+        title="Tags"
+        description={
+          refs
+            ? plural(tags.length, "tag")
+            : "Cross-cutting labels such as #trip or #work for any transaction."
+        }
+        actions={
+          <Button
+            variant="primary"
+            icon={<PlusOutlined />}
+            disabled={!refs}
+            onClick={() => setCreating(true)}
+          >
+            New tag
+          </Button>
+        }
+      />
+
       {!refs ? (
-        <Loading />
+        error ? (
+          <Card>
+            <ErrorState message={error} retry={() => void reload()} />
+          </Card>
+        ) : (
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        )
       ) : (
-        <Panel className="manage-panel">
-          <PanelTitle
-            title="Your tags"
-            meta={`${plural(tags.length, "tag")}`}
-          />
-          <form className="inline-form manage-create" onSubmit={create}>
-            <input
-              name="name"
-              required
-              maxLength={50}
-              placeholder="New tag, e.g. trip"
-              aria-label="New tag name"
-            />
-            <button className="button primary">
-              <PlusOutlined /> Add
-            </button>
-          </form>
-          {tags.length ? (
-            <ul className="manage-list">
-              {tags.map((t) => (
-                <li key={t.id} className="manage-row">
-                  <ItemTile icon={t.icon || "tag"} color={t.color} />
-                  <span className="manage-name">
-                    <strong>#{t.name}</strong>
-                  </span>
-                  <span className="row-buttons">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Edit ${t.name}`}
-                      onClick={() => setEditing(t)}
-                    >
-                      <EditOutlined />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Delete ${t.name}`}
-                      onClick={() => void remove(t)}
-                    >
-                      <DeleteOutlined />
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty
-              icon={<TagsOutlined />}
-              title="No tags yet"
-              text="Tags group transactions across accounts and categories."
-            />
+        <Stack gap={4}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
           )}
-        </Panel>
+          {tags.length ? (
+            <Card flush>
+              <List aria-label="Your tags">
+                {tags.map((t) => (
+                  <li key={t.id}>
+                    <ListRow
+                      leading={
+                        <ItemTile icon={t.icon || "tag"} color={t.color} />
+                      }
+                      title={`#${t.name}`}
+                      trailing={
+                        <Stack direction="row" gap={1}>
+                          <IconButton
+                            label={`Edit ${t.name}`}
+                            icon={<EditOutlined />}
+                            size="sm"
+                            onClick={() => setEditing(t)}
+                          />
+                          <IconButton
+                            label={`Delete ${t.name}`}
+                            icon={<DeleteOutlined />}
+                            size="sm"
+                            onClick={() => void remove(t)}
+                          />
+                        </Stack>
+                      }
+                    />
+                  </li>
+                ))}
+              </List>
+            </Card>
+          ) : (
+            <Card>
+              <EmptyState
+                icon={<TagsOutlined />}
+                title="No tags yet"
+                text="Tags group transactions across accounts and categories."
+                action={
+                  <Button
+                    variant="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => setCreating(true)}
+                  >
+                    New tag
+                  </Button>
+                }
+              />
+            </Card>
+          )}
+        </Stack>
+      )}
+
+      {creating && (
+        <Dialog
+          title="New tag"
+          description="Short and lowercase works best, e.g. trip."
+          onClose={() => {
+            setCreating(false);
+            setCreateError("");
+          }}
+        >
+          <form onSubmit={create}>
+            <Stack gap={4}>
+              <Field label="Name">
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="name"
+                    required
+                    maxLength={50}
+                    placeholder="New tag, e.g. trip"
+                    aria-label="New tag name"
+                    data-autofocus
+                  />
+                )}
+              </Field>
+              <FormActions
+                error={createError}
+                primary={
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    icon={<PlusOutlined />}
+                    loading={busy}
+                  >
+                    Add
+                  </Button>
+                }
+                secondary={
+                  <Button type="button" onClick={() => setCreating(false)}>
+                    Cancel
+                  </Button>
+                }
+              />
+            </Stack>
+          </form>
+        </Dialog>
       )}
       {editing && (
         <StyleModal
@@ -154,11 +232,11 @@ export default function TagsPage() {
           onClose={() => setEditing(undefined)}
           onSaved={async (name) => {
             setEditing(undefined);
-            setNotice(`Tag “${name}” saved.`);
+            toast({ message: `Tag “${name}” saved.` });
             await reload();
           }}
         />
       )}
-    </AppShell>
+    </>
   );
 }

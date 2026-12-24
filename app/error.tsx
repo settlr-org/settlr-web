@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import Link from "../components/HoverLink";
-import { Brand } from "../components/Brand";
+import { Button } from "../components/ui";
+import { StatusPage } from "../components/StatusPage";
 
 export default function ErrorBoundary({
   error,
@@ -14,25 +14,18 @@ export default function ErrorBoundary({
     console.error(error);
   }, [error]);
   return (
-    <main className="status-page" id="main">
-      <Brand />
-      <p className="eyebrow">SOMETHING WENT WRONG</p>
-      <h1>This page hit a problem</h1>
-      <p className="status-copy">
-        Your data is safe. Try again, or head back to Home.
-      </p>
-      <div className="button-row">
-        <button
-          className="button primary"
-          type="button"
-          onClick={() => retry()}
-        >
-          Try again
-        </button>
-        <Link className="button" href="/overview">
-          Go to Home
-        </Link>
-      </div>
-    </main>
+    <StatusPage
+      eyebrow="Something went wrong"
+      title="This page hit a problem"
+      text="Your data is safe. Try again, or head back to Home."
+      actions={
+        <>
+          <Button variant="primary" onClick={() => retry()}>
+            Try again
+          </Button>
+          <Button href="/overview">Go to Home</Button>
+        </>
+      }
+    />
   );
 }

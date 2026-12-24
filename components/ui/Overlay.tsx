@@ -33,6 +33,9 @@ function useModalBehaviour(onClose: () => void) {
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Only the topmost dialog answers Escape (a confirm over a sheet).
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        if (dialogs[dialogs.length - 1] !== node) return;
         event.stopPropagation();
         close.current();
       }
@@ -60,6 +63,20 @@ function useModalBehaviour(onClose: () => void) {
   return ref;
 }
 
+/**
+ * True when typing into this element is an edit worth guarding: a real form
+ * field, not a search box, a listbox filter, or one marked data-no-dirty.
+ */
+export function isFormEdit(target: HTMLElement | null): boolean {
+  if (!target || !target.closest("form")) return false;
+  const field = target as HTMLInputElement;
+  if (field.type === "search" || field.hasAttribute("data-no-dirty"))
+    return false;
+  if (target.closest('[role="listbox"],[role="combobox"],[data-no-dirty]'))
+    return false;
+  return true;
+}
+
 /** Asks before an implicit close throws away what the user typed. */
 function useDirtyGuard(onClose: () => void, guard: boolean) {
   const confirm = useContext(ConfirmContext);
@@ -76,8 +93,8 @@ function useDirtyGuard(onClose: () => void, guard: boolean) {
     }
     onClose();
   }, [confirm, guard, onClose]);
-  const markDirty = () => {
-    dirty.current = true;
+  const markDirty = (event: { target: EventTarget | null }) => {
+    if (isFormEdit(event.target as HTMLElement | null)) dirty.current = true;
   };
   return { requestClose, markDirty };
 }
@@ -110,6 +127,7 @@ export function Sheet({
     <>
       <div
         className={s.backdrop}
+        data-backdrop
         onClick={() => void requestClose()}
         aria-hidden
       />
@@ -164,6 +182,7 @@ export function Dialog({
     <>
       <div
         className={s.backdrop}
+        data-backdrop
         onClick={() => void requestClose()}
         aria-hidden
       />

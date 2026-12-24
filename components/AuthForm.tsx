@@ -1,20 +1,47 @@
 "use client";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import Link from "./HoverLink";
-import { useRouter } from "next/navigation";
 import {
-  ArrowLeftOutlined,
-  ArrowRightOutlined,
   CheckCircleOutlined,
-  LockOutlined,
   MailOutlined,
-  UserOutlined,
+  SendOutlined,
 } from "@ant-design/icons";
-import { Brand } from "./Brand";
-import { useSession } from "./SessionProvider";
-import { apiFetch, ApiError, RegistrationResult } from "../lib/api";
+import { useRouter } from "next/navigation";
+import { FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { ApiError, RegistrationResult, apiFetch } from "../lib/api";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import Link from "./HoverLink";
 import { PasswordInput } from "./PasswordInput";
+import { useSession } from "./SessionProvider";
+import a from "./auth.module.css";
+import { Button, Card, Checkbox, Field, FormActions, Input } from "./ui";
+
+/**
+ * The Auth template: brand on top, one centred card (max 440px), a quiet
+ * link row below. Login, register, forgot, reset and verify all use it.
+ */
+export function AuthFrame({
+  children,
+  links,
+}: {
+  children: ReactNode;
+  /** The quiet links under the card (register / forgot / back). */
+  links?: ReactNode;
+}) {
+  return (
+    <main className={a.page} id="main">
+      <div className={a.column}>
+        <Link href="/" className={a.brand} aria-label="Settlr home">
+          <span className={a.mark} aria-hidden />
+          <span>Settlr</span>
+        </Link>
+        <Card hero className={a.card}>
+          {children}
+        </Card>
+        {links && <p className={a.links}>{links}</p>}
+      </div>
+    </main>
+  );
+}
+
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { user, signIn, signInWithGoogle } = useSession();
   const router = useRouter();
@@ -100,191 +127,197 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       setBusy(false);
     }
   };
-  return (
-    <main className="auth-page">
-      <section className="auth-story">
-        <Link href="/" className="back-link">
-          <ArrowLeftOutlined /> Back home
-        </Link>
-        <div>
-          <Brand />
-          <p className="eyebrow">MAKE SHARED MONEY SIMPLE</p>
-          <h2>
-            {mode === "login"
-              ? "Pick up where your group left off."
-              : "A clean slate for every shared expense."}
-          </h2>
-          <p>
-            Trips, homes, dinners and friendships stay easier when everyone sees
-            the same ledger.
+
+  if (registration)
+    return (
+      <AuthFrame
+        links={
+          <span>
+            Already verified?{" "}
+            <Link
+              href={`/login?next=${encodeURIComponent(next)}`}
+              className={a.link}
+            >
+              Sign in
+            </Link>
+          </span>
+        }
+      >
+        <div className={a.status}>
+          <span className={a.seal} aria-hidden>
+            <MailOutlined />
+          </span>
+          <p className={a.eyebrow}>Check your inbox</p>
+          <h1 className={a.title}>Verify your email</h1>
+          <p className={a.lede}>
+            We sent a verification link to <strong>{registration.email}</strong>
+            . Your account stays inactive until you confirm that address.
           </p>
-        </div>
-        <blockquote>
-          “The best split is the one nobody has to think about twice.”
-        </blockquote>
-      </section>
-      <section className="auth-form-wrap">
-        {registration ? (
-          <div className="auth-form verification-pending">
-            <span className="verification-seal">
-              <MailOutlined />
-            </span>
-            <p className="eyebrow">CHECK YOUR INBOX</p>
-            <h1>Verify your email</h1>
-            <p>
-              We sent a verification link to{" "}
-              <strong>{registration.email}</strong>. Your account stays inactive
-              until you confirm that address.
+          {resent && (
+            <p className={a.note} role="status">
+              <CheckCircleOutlined aria-hidden /> A fresh verification link was
+              sent.
             </p>
-            {resent && (
-              <p className="success-note" role="status">
-                <CheckCircleOutlined /> A fresh verification link was sent.
-              </p>
-            )}
-            {error && <p className="form-error">{error}</p>}
-            <div className="verification-actions">
-              {registration.verification_token && (
-                <Link
-                  className="button primary"
+          )}
+          <FormActions
+            error={error}
+            primary={
+              registration.verification_token ? (
+                <Button
+                  variant="primary"
+                  full
                   href={`/verify-email?token=${registration.verification_token}&next=${encodeURIComponent(next)}`}
                 >
-                  Verify in this browser <ArrowRightOutlined />
-                </Link>
-              )}
-              <button
-                className="button"
+                  Verify in this browser
+                </Button>
+              ) : null
+            }
+            secondary={
+              <Button
+                full
+                icon={<SendOutlined />}
                 disabled={busy}
                 onClick={() => void resend(registration.email)}
               >
-                <MailOutlined /> {busy ? "Sending…" : "Resend email"}
-              </button>
-            </div>
-            <p className="auth-switch">
-              Already verified?{" "}
-              <Link href={`/login?next=${encodeURIComponent(next)}`}>
-                Sign in
-              </Link>
-            </p>
-          </div>
+                {busy ? "Sending…" : "Resend email"}
+              </Button>
+            }
+          />
+        </div>
+      </AuthFrame>
+    );
+
+  return (
+    <AuthFrame
+      links={
+        mode === "login" ? (
+          <span>
+            New to Settlr?{" "}
+            <Link
+              href={`/register?next=${encodeURIComponent(next)}`}
+              className={a.link}
+            >
+              Create an account
+            </Link>
+          </span>
         ) : (
-          <form className="auth-form" onSubmit={submit}>
-            <p className="eyebrow">
-              {mode === "login" ? "WELCOME BACK" : "JOIN SETTLR"}
-            </p>
-            <h1>
-              {mode === "login" ? "Sign in to Settlr" : "Create your account"}
-            </h1>
-            <p>
-              {mode === "login"
-                ? "Your groups and balances are waiting."
-                : "Start a shared ledger in less than a minute."}
-            </p>
-            <GoogleSignInButton
-              disabled={busy}
-              onToken={(token) => void googleSignIn(token)}
-              onError={setError}
+          <span>
+            Already registered?{" "}
+            <Link
+              href={`/login?next=${encodeURIComponent(next)}`}
+              className={a.link}
+            >
+              Sign in
+            </Link>
+          </span>
+        )
+      }
+    >
+      <p className={a.eyebrow}>
+        {mode === "login" ? "Welcome back" : "Join Settlr"}
+      </p>
+      <h1 className={a.title}>
+        {mode === "login" ? "Sign in to Settlr" : "Create your account"}
+      </h1>
+      <p className={a.lede}>
+        {mode === "login"
+          ? "Your groups and balances are waiting."
+          : "Start a shared ledger in less than a minute."}
+      </p>
+      <form className={a.form} onSubmit={submit}>
+        <GoogleSignInButton
+          disabled={busy}
+          onToken={(token) => void googleSignIn(token)}
+          onError={setError}
+        />
+        {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID && (
+          <div className={a.divider} aria-hidden>
+            <span>or continue with email</span>
+          </div>
+        )}
+        {mode === "register" && (
+          <Field label="Your name">
+            {(p) => (
+              <Input
+                {...p}
+                name="name"
+                required
+                autoComplete="name"
+                placeholder="Alex Morgan"
+              />
+            )}
+          </Field>
+        )}
+        <Field label="Email address">
+          {(p) => (
+            <Input
+              {...p}
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@example.com"
             />
-            {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID && (
-              <div className="auth-divider">
-                <span>or continue with email</span>
-              </div>
-            )}
-            {mode === "register" && (
-              <label>
-                <span>Your name</span>
-                <div>
-                  <UserOutlined />
-                  <input
-                    name="name"
-                    required
-                    autoComplete="name"
-                    placeholder="Alex Morgan"
-                  />
-                </div>
-              </label>
-            )}
-            <label>
-              <span>Email address</span>
-              <div>
-                <MailOutlined />
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                />
-              </div>
-            </label>
-            <label>
-              <span>Password</span>
-              <div>
-                <LockOutlined />
-                <PasswordInput
-                  name="password"
-                  minLength={8}
-                  required
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  placeholder="At least 8 characters"
-                />
-              </div>
-            </label>
-            {mode === "login" && (
-              <div className="form-meta">
-                <label className="check-label">
-                  <input name="remember" type="checkbox" /> Keep me signed in
-                </label>
-                <Link href="/forgot-password">Forgot password?</Link>
-              </div>
-            )}
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            {unverifiedEmail && (
-              <button
-                className="button verification-resend"
-                type="button"
-                disabled={busy}
-                onClick={() => void resend(unverifiedEmail)}
-              >
-                <MailOutlined />
-                {resent
-                  ? "Verification email sent"
-                  : "Resend verification email"}
-              </button>
-            )}
-            <button className="button primary auth-submit" disabled={busy}>
+          )}
+        </Field>
+        <Field label="Password">
+          {(p) => (
+            <PasswordInput
+              {...p}
+              name="password"
+              minLength={8}
+              required
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              placeholder="At least 8 characters"
+            />
+          )}
+        </Field>
+        {mode === "login" && (
+          <div className={a.meta}>
+            <Checkbox name="remember" label="Keep me signed in" />
+            <Link href="/forgot-password" className={a.link}>
+              Forgot password?
+            </Link>
+          </div>
+        )}
+        <FormActions
+          error={error}
+          primary={
+            <Button
+              variant="primary"
+              type="submit"
+              size="lg"
+              full
+              className="auth-submit"
+              data-testid="auth-submit"
+              loading={busy}
+            >
               {busy
                 ? "Please wait…"
                 : mode === "login"
                   ? "Sign in"
-                  : "Create account"}{" "}
-              <ArrowRightOutlined />
-            </button>
-            <p className="auth-switch">
-              {mode === "login" ? (
-                <>
-                  New to Settlr?{" "}
-                  <Link href={`/register?next=${encodeURIComponent(next)}`}>
-                    Create an account
-                  </Link>
-                </>
-              ) : (
-                <>
-                  Already registered?{" "}
-                  <Link href={`/login?next=${encodeURIComponent(next)}`}>
-                    Sign in
-                  </Link>
-                </>
-              )}
-            </p>
-          </form>
-        )}
-      </section>
-    </main>
+                  : "Create account"}
+            </Button>
+          }
+          secondary={
+            unverifiedEmail ? (
+              <Button
+                full
+                type="button"
+                icon={<MailOutlined />}
+                disabled={busy}
+                onClick={() => void resend(unverifiedEmail)}
+              >
+                {resent
+                  ? "Verification email sent"
+                  : "Resend verification email"}
+              </Button>
+            ) : undefined
+          }
+        />
+      </form>
+    </AuthFrame>
   );
 }

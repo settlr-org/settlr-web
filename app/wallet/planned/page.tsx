@@ -1,20 +1,35 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarOutlined, PlusOutlined } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
+import {
+  CalendarOutlined,
+  EditOutlined,
+  PlusOutlined,
+} from "@ant-design/icons";
+import { PageTitle } from "../../../components/shell/AppShell";
 import { useSession } from "../../../components/SessionProvider";
 import {
-  Empty,
+  Amount,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  Panel,
-  PanelTitle,
-  useConfirmation,
-} from "../../../components/UI";
+  IconButton,
+  InlineError,
+  List,
+  ListRow,
+  PageHeader,
+  Section,
+  SkeletonRows,
+  Stack,
+  useConfirm,
+  useToast,
+} from "../../../components/ui";
+import { usePageData } from "../../../components/usePageData";
 import { DeferredActions, flushOnLeave } from "../../../lib/undo";
 import { apiFetch } from "../../../lib/api";
-import { formatMoney, Page } from "../../../lib/wallet";
+import { Page } from "../../../lib/wallet";
 import {
   cadenceLabel,
   dueLabel,
@@ -34,10 +49,14 @@ import {
 } from "../../../components/wallet/data";
 import { PlanTabs } from "../../../components/wallet/PlanTabs";
 import { PlanFormModal } from "../../../components/wallet/PlanForm";
-import { PayDialog } from "../../../components/wallet/PlannedPanel";
+import {
+  PayDialog,
+  plannedDirection,
+} from "../../../components/wallet/PlannedPanel";
 import { TransactionEditor } from "../../../components/wallet/TransactionEditor";
 import { ItemTile } from "../../../components/wallet/icons";
 import { formatDate } from "../../../lib/dates";
+import s from "./page.module.css";
 
 type Row = {
   key: string;
@@ -60,12 +79,10 @@ const shortDate = (iso: string) => formatDate(iso);
 export default function PlannedPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const toast = useToast();
+  const confirm = useConfirm();
   const { refs, error: refsError, reload } = useWalletRefs();
-  const [plans, setPlans] = useState<PlannedPayment[]>();
-  const [singles, setSingles] = useState<PlannedItem[]>([]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
   const [editingPlan, setEditingPlan] = useState<string | "new" | null>(null);
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [paying, setPaying] = useState<PlannedItem>();
@@ -73,33 +90,44 @@ export default function PlannedPage() {
   const { user } = useSession();
   const baseCurrency = user?.default_currency || "NPR";
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      apiFetch<{ data: PlannedPayment[] }>("/api/v1/planned"),
-      apiFetch<Page<PlannedItem>>(
-        "/api/v1/transactions?planned=true&limit=200",
-      ),
-    ])
-      .then(([p, t]) => {
-        if (cancelled) return;
-        setPlans(p.data);
-        // Fresh data: rows skipped earlier are gone or advanced, so only
-        // rows still waiting in the undo queue stay hidden.
-        skippedRef.current.clear();
-        setHeld((h) => new Set([...h].filter((k) => deferred.current.has(k))));
+  // Skipping has no server-side restore, so it is queued for a few seconds
+  // with an Undo; leaving the page sends anything still queued.
+  const deferred = useRef(new DeferredActions());
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const overdueKeysRef = useRef<string[]>([]);
+  const skippedRef = useRef(new Set<string>());
+
+  const {
+    data,
+    loading,
+    failure,
+    reload: reloadPlans,
+  } = usePageData(
+    async () => {
+      const [p, t] = await Promise.all([
+        apiFetch<{ data: PlannedPayment[] }>("/api/v1/planned"),
+        apiFetch<Page<PlannedItem>>(
+          "/api/v1/transactions?planned=true&limit=200",
+        ),
+      ]);
+      return {
+        plans: p.data,
         // Standalone planned items: unpaid transactions that belong to no plan.
-        setSingles(t.data.filter((i) => !i.planned_payment_id));
-      })
-      .catch(
-        (cause) =>
-          !cancelled &&
-          setError(errorText(cause, "Could not load planned payments.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
+        singles: t.data.filter((i) => !i.planned_payment_id),
+      };
+    },
+    [],
+    "Could not load planned payments.",
+  );
+  useEffect(() => {
+    if (!data) return;
+    // Fresh data: rows skipped earlier are gone or advanced, so only rows
+    // still waiting in the undo queue stay hidden.
+    skippedRef.current.clear();
+    setHeld((h) => new Set([...h].filter((k) => deferred.current.has(k))));
+  }, [data]);
+  const plans = data?.plans;
+  const singles = useMemo(() => data?.singles ?? [], [data]);
 
   // /wallet/planned?new=1 opens the form (link from the wallet's empty state).
   useEffect(() => {
@@ -108,20 +136,15 @@ export default function PlannedPage() {
     router.replace("/wallet/planned");
   }, [searchParams, refs, router]);
 
-  const refresh = useCallback((message?: string) => {
-    if (message) setNotice(message);
-    setError("");
-    setReloadKey((k) => k + 1);
-  }, []);
+  const refresh = useCallback(
+    (message?: string) => {
+      if (message) toast({ message });
+      setError("");
+      void reloadPlans();
+    },
+    [reloadPlans, toast],
+  );
 
-  // Skipping has no server-side restore, so it is queued for a few seconds
-  // with an Undo; leaving the page sends anything still queued.
-  const deferred = useRef(new DeferredActions());
-  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const [undo, setUndo] = useState<{ key: string; message: string }>();
-  const confirm = useConfirmation();
-  const overdueKeysRef = useRef<string[]>([]);
-  const skippedRef = useRef(new Set<string>());
   const release = (key: string) =>
     setHeld((h) => {
       const next = new Set(h);
@@ -142,10 +165,8 @@ export default function PlannedPage() {
     const item = row.item;
     setError("");
     setHeld((h) => new Set(h).add(row.key));
-    setUndo({ key: row.key, message: `Skipping “${row.name}” in 6s…` });
     const idempotencyKey = crypto.randomUUID();
     deferred.current.schedule(row.key, async ({ keepalive }) => {
-      setUndo((u) => (u?.key === row.key ? undefined : u));
       try {
         const result = await walletWrite<PayResult>(
           `/api/v1/transactions/${item.id}/skip`,
@@ -163,12 +184,16 @@ export default function PlannedPage() {
         setError(errorText(cause, "Could not skip it."));
       }
     });
-  };
-  const undoSkip = () => {
-    if (!undo) return;
-    deferred.current.undo(undo.key);
-    release(undo.key);
-    setUndo(undefined);
+    toast({
+      message: `Skipping “${row.name}” in 6s…`,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          deferred.current.undo(row.key);
+          release(row.key);
+        },
+      },
+    });
   };
 
   const skipAllOverdue = async () => {
@@ -260,7 +285,7 @@ export default function PlannedPage() {
   );
 
   const list = (rows: Row[], label: string) => (
-    <ul className="planned-list" aria-label={label}>
+    <List aria-label={label}>
       {rows
         .filter((row) => !held.has(row.key))
         .map((row) => {
@@ -277,202 +302,215 @@ export default function PlannedPage() {
             row.type === "TRANSFER"
               ? `${from ?? "—"} → ${to ?? "—"}`
               : (from ?? "No account yet");
-          const sign =
-            row.type === "INCOME"
-              ? "+"
-              : row.type === "EXPENSE"
-                ? "-"
-                : undefined;
-          const dir =
-            row.type === "INCOME"
-              ? "in"
-              : row.type === "EXPENSE"
-                ? "out"
-                : "neutral";
+          const direction = plannedDirection(row.type);
           const cadence = row.plan ? cadenceLabel(row.plan) : "One-time";
+          const verb = row.type === "INCOME" ? "Receive" : "Pay";
           return (
-            <li
-              key={row.key}
-              className={[
-                "planned-row",
-                row.late ? "is-late" : "",
-                row.muted ? "is-muted" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {category ? (
-                <ItemTile icon={category.icon} color={category.color} />
-              ) : (
-                <span className="planned-icon" aria-hidden="true">
-                  <CalendarOutlined />
-                </span>
-              )}
-              <span className="planned-main">
-                <button
-                  type="button"
-                  className="ledger-open"
-                  aria-label={`Edit ${row.name}`}
-                  onClick={() =>
-                    row.plan
-                      ? setEditingPlan(row.plan.id)
-                      : setEditingItem(row.key)
-                  }
-                >
-                  {row.name}
-                </button>
-                <small>
-                  {row.plan && !row.plan.one_time ? `${cadence} · ` : ""}
-                  <span className={row.late ? "planned-late" : undefined}>
-                    {row.status}
-                  </span>
-                  {" · "}
-                  {where}
-                  {category ? ` · ${category.name}` : ""}
-                </small>
-              </span>
-              <span
-                className={`planned-amount amount-${row.muted ? "neutral" : dir}`}
-              >
-                {formatMoney(row.amount, row.currency, { sign })}
-              </span>
-              <span className="planned-actions">
-                {row.item && (
+            <li key={row.key}>
+              <ListRow
+                leading={
+                  category ? (
+                    <ItemTile icon={category.icon} color={category.color} />
+                  ) : (
+                    <Badge tone={row.late ? "negative" : "neutral"}>
+                      <CalendarOutlined />
+                    </Badge>
+                  )
+                }
+                title={row.name}
+                meta={[
+                  row.plan && !row.plan.one_time ? cadence : "",
+                  row.status,
+                  where,
+                  category?.name ?? "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={
                   <>
-                    <button
-                      type="button"
-                      className="button pill-button"
-                      disabled={Boolean(busy)}
-                      aria-label={`${row.type === "INCOME" ? "Receive" : "Pay"} ${row.name}`}
-                      onClick={() => setPaying(row.item!)}
-                    >
-                      {row.type === "INCOME" ? "Receive" : "Pay"}
-                    </button>
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={Boolean(busy)}
-                      aria-label={`Skip ${row.name}`}
-                      onClick={() => void skip(row)}
-                    >
-                      {busy === row.key ? "Skipping…" : "Skip"}
-                    </button>
+                    <Amount
+                      minor={direction.minor(row.amount)}
+                      currency={row.currency}
+                      tone={row.muted ? "neutral" : direction.tone}
+                      sign={direction.sign}
+                    />
+                    <Stack direction="row" gap={1} align="center" wrap>
+                      {row.late && <Badge tone="negative">Overdue</Badge>}
+                      {row.muted && <Badge>{row.status}</Badge>}
+                      {row.item && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={Boolean(busy)}
+                            aria-label={`${verb} ${row.name}`}
+                            onClick={() => setPaying(row.item!)}
+                          >
+                            {verb}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={Boolean(busy)}
+                            aria-label={`Skip ${row.name}`}
+                            onClick={() => void skip(row)}
+                          >
+                            {busy === row.key ? "Skipping…" : "Skip"}
+                          </Button>
+                        </>
+                      )}
+                      <IconButton
+                        size="sm"
+                        label={`Edit ${row.name}`}
+                        icon={<EditOutlined />}
+                        onClick={() =>
+                          row.plan
+                            ? setEditingPlan(row.plan.id)
+                            : setEditingItem(row.key)
+                        }
+                      />
+                    </Stack>
                   </>
-                )}
-              </span>
+                }
+              />
             </li>
           );
         })}
-    </ul>
+    </List>
   );
 
   return (
-    <AppShell
-      title="Planned payments"
-      eyebrow="WALLET · PLAN"
-      description="Rent, salary and subscriptions waiting to be paid — pay or skip each one."
-      actions={
-        <button
-          className="button primary"
-          disabled={!refs}
-          onClick={() => setEditingPlan("new")}
-        >
-          <PlusOutlined /> Plan a payment
-        </button>
-      }
-    >
-      <PlanTabs />
-      {!refs ? (
-        refsError ? (
-          <ErrorState message={refsError} retry={() => void reload()} />
-        ) : (
-          <Loading />
-        )
-      ) : (
-        <>
-          {error && <ErrorState message={error} retry={() => refresh()} />}
-          {undo && (
-            <div className="success-banner" role="status">
-              {undo.message}{" "}
-              <button type="button" className="text-button" onClick={undoSkip}>
-                Undo
-              </button>
-            </div>
-          )}
-          {notice && !undo && (
-            <div className="success-banner" role="status">
-              {notice}
-            </div>
-          )}
-          {overdueCount > 0 && (
-            <div className="button-row">
-              <button
-                type="button"
-                className="button danger-text"
+    <>
+      <PageTitle title="Planned payments" />
+      <PageHeader
+        title="Planned payments"
+        description="Rent, salary and subscriptions waiting to be paid — pay or skip each one."
+        back={{ href: "/wallet", label: "Wallet" }}
+        actions={
+          <>
+            {overdueCount > 0 && (
+              <Button
                 disabled={Boolean(busy)}
                 onClick={() => void skipAllOverdue()}
+                data-testid="planned-skip-overdue"
               >
                 {busy === "all"
                   ? "Skipping…"
                   : `Skip all overdue (${overdueCount})`}
-              </button>
-            </div>
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              icon={<PlusOutlined />}
+              disabled={!refs}
+              onClick={() => setEditingPlan("new")}
+              data-testid="planned-create"
+            >
+              Plan a payment
+            </Button>
+          </>
+        }
+      >
+        <PlanTabs className={s.tabs} />
+      </PageHeader>
+
+      {!refs ? (
+        refsError ? (
+          <Card>
+            <ErrorState message={refsError} retry={() => void reload()} />
+          </Card>
+        ) : (
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        )
+      ) : (
+        <Stack gap={5}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
           )}
-          {!plans ? (
-            !error && <Loading />
-          ) : !plans.length && !singles.length ? (
-            <Panel>
-              <Empty
+          {loading ? (
+            <Card flush>
+              <SkeletonRows count={4} />
+            </Card>
+          ) : failure && !plans ? (
+            <Card>
+              <ErrorState
+                message={failure.message}
+                retry={failure.kind === "retry" ? () => refresh() : undefined}
+                back={
+                  failure.kind === "missing"
+                    ? { href: "/wallet", label: "Back to wallet" }
+                    : undefined
+                }
+              />
+            </Card>
+          ) : !plans?.length && !singles.length ? (
+            <Card>
+              <EmptyState
                 icon={<CalendarOutlined />}
                 title="Nothing planned yet"
                 text="Plan rent, salary or a subscription once; Settlr reminds you on the wallet when it is due."
                 action={
-                  <button
-                    className="button primary"
+                  <Button
+                    variant="primary"
+                    icon={<PlusOutlined />}
                     onClick={() => setEditingPlan("new")}
                   >
-                    <PlusOutlined /> Plan a payment
-                  </button>
+                    Plan a payment
+                  </Button>
                 }
               />
-            </Panel>
+            </Card>
           ) : (
-            <div className="plan-sections">
-              <Panel className="planned-panel">
-                <PanelTitle
+            <>
+              {failure && (
+                <InlineError
+                  message={failure.message}
+                  onDismiss={() => refresh()}
+                />
+              )}
+              <div className={s.sections}>
+                <Section
                   title="Recurring"
                   meta={
                     recurring.length
                       ? `${recurring.filter((p) => p.active).length} active`
                       : "Nothing repeating yet"
                   }
-                />
-                {recurring.length ? (
-                  list(recurring.map(toRow), "Recurring")
-                ) : (
-                  <p className="muted-copy planned-empty">
-                    Repeating payments show here.
-                  </p>
-                )}
-              </Panel>
-              <Panel className="planned-panel">
-                <PanelTitle
+                >
+                  <Card flush>
+                    {recurring.length ? (
+                      list(recurring.map(toRow), "Recurring")
+                    ) : (
+                      <EmptyState
+                        title="Repeating payments show here"
+                        text="Monthly rent, a yearly fee or a weekly transfer."
+                      />
+                    )}
+                  </Card>
+                </Section>
+                <Section
                   title="One-time"
                   meta={
                     oneTimeRows.length
                       ? `${oneTimeRows.filter((r) => !r.muted).length} waiting`
                       : "Nothing one-off planned"
                   }
-                />
-                {oneTimeRows.length ? (
-                  list(oneTimeRows, "One-time")
-                ) : (
-                  <p className="muted-copy planned-empty">
-                    A flight or a yearly fee you will pay once shows here.
-                  </p>
-                )}
-              </Panel>
-            </div>
+                >
+                  <Card flush>
+                    {oneTimeRows.length ? (
+                      list(oneTimeRows, "One-time")
+                    ) : (
+                      <EmptyState
+                        title="One-off payments show here"
+                        text="A flight or a yearly fee you will pay once."
+                      />
+                    )}
+                  </Card>
+                </Section>
+              </div>
+            </>
           )}
           {editingPlan && (
             <PlanFormModal
@@ -517,8 +555,8 @@ export default function PlannedPage() {
               }}
             />
           )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+    </>
   );
 }

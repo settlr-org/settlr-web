@@ -1,0 +1,13 @@
+.tabs {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+.sections > section + section {
+  margin-top: 0;
+}

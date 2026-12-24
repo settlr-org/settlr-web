@@ -1,0 +1,23 @@
+.wrap {
+  max-width: 520px;
+  margin: 0 auto;
+}
+.body {
+  text-align: center;
+}
+.glyph {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+.copy {
+  margin: 0;
+  font: var(--ui-body);
+  color: var(--ui-muted-strong);
+}

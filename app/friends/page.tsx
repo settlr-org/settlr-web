@@ -1,7 +1,4 @@
 "use client";
-import { FormEvent, useState } from "react";
-import { usePageData } from "../../components/usePageData";
-import Link from "../../components/HoverLink";
 import {
   CheckOutlined,
   CloseOutlined,
@@ -10,29 +7,51 @@ import {
   SendOutlined,
   TeamOutlined,
   UserAddOutlined,
-  ArrowRightOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { type FormEvent, useState } from "react";
+import { PageTitle } from "../../components/shell/AppShell";
 import {
-  Empty,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Panel,
-  PanelTitle,
-} from "../../components/UI";
+  Field,
+  FormActions,
+  InlineError,
+  Input,
+  List,
+  ListRow,
+  PageHeader,
+  Section,
+  Sheet,
+  SkeletonRows,
+  Stack,
+  useToast,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
 import { apiFetch } from "../../lib/api";
-import { Friend, FriendRequest, initials } from "../../lib/types";
+import { plural } from "../../lib/format";
+import { type Friend, type FriendRequest } from "../../lib/types";
+import s from "./page.module.css";
+
 type SearchUser = {
   id: string;
   name: string;
   email?: string;
   avatar_url?: string;
 };
+
 export default function Friends() {
-  const [results, setResults] = useState<SearchUser[]>([]);
-  const [sent, setSent] = useState("");
+  const toast = useToast();
+  const [results, setResults] = useState<SearchUser[]>();
+  const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const {
     data,
     loading,
@@ -51,9 +70,12 @@ export default function Friends() {
   );
   const friends = data?.friends ?? [];
   const requests = data?.requests ?? [];
+
   const search = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const q = new FormData(e.currentTarget).get("q");
+    setSearching(true);
+    setError("");
     try {
       setResults(
         (
@@ -64,176 +86,309 @@ export default function Friends() {
       );
     } catch (x) {
       setError(x instanceof Error ? x.message : "Search failed.");
+    } finally {
+      setSearching(false);
     }
   };
-  const act = async (path: string) => {
+  const act = async (path: string, done?: string) => {
+    setBusy(path);
+    setError("");
     try {
       await apiFetch(path, { method: "POST" });
       await load();
+      if (done) toast({ message: done });
     } catch (x) {
       setError(x instanceof Error ? x.message : "Action failed.");
+    } finally {
+      setBusy("");
     }
+  };
+  const closeInvite = () => {
+    setInviting(false);
+    setInviteError("");
   };
   const inviteByEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const email = String(new FormData(form).get("email") || "");
+    setInviteBusy(true);
+    setInviteError("");
     try {
       await apiFetch(`/api/v1/friends/invite`, {
         method: "POST",
         body: JSON.stringify({ email }),
       });
       form.reset();
-      setSent(`Invitation sent to ${email}.`);
+      toast({ message: `Invitation sent to ${email}.` });
+      closeInvite();
     } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not send invitation.");
+      setInviteError(
+        x instanceof Error ? x.message : "Could not send invitation.",
+      );
+    } finally {
+      setInviteBusy(false);
     }
   };
+
   return (
-    <AppShell
-      title="Friends"
-      eyebrow="YOUR CIRCLE"
-      description="Find people, manage requests, and keep direct shared ledgers."
-    >
+    <>
+      <PageTitle title="Friends" />
+      <PageHeader
+        title="Friends"
+        description={
+          loading
+            ? "People you share ledgers with"
+            : plural(friends.length, "friend")
+        }
+        actions={
+          <Button
+            variant="primary"
+            icon={<MailOutlined />}
+            onClick={() => setInviting(true)}
+            data-testid="friends-invite"
+          >
+            Invite by email
+          </Button>
+        }
+      />
+
       {loading ? (
-        <Loading />
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
       ) : failure ? (
-        <LoadError
-          failure={failure}
-          retry={load}
-          backHref="/overview"
-          backLabel="Back to Home"
-        />
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? load : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/overview", label: "Back to Home" }
+                : undefined
+            }
+          />
+        </Card>
       ) : (
-        <div className="two-column">
-          <div>
-            <Panel>
-              <PanelTitle title="Find people" meta="Search by name or email" />
-              <form className="friend-search" onSubmit={search}>
-                <SearchOutlined />
-                <input
-                  name="q"
-                  required
-                  minLength={2}
-                  placeholder="Name or email address"
-                  aria-label="Find people by name or email"
-                />
-                <button className="button primary">Search</button>
-              </form>
-              {results.map((u) => (
-                <article className="member-line" key={u.id}>
-                  <span className="avatar soft">{initials(u.name)}</span>
-                  <div>
-                    <strong>{u.name}</strong>
-                    <small>{u.email || "Settlr member"}</small>
-                  </div>
-                  <button
-                    className="button"
-                    onClick={() => void act(`/api/v1/friends/${u.id}/request`)}
-                  >
-                    <UserAddOutlined /> Add
-                  </button>
-                </article>
-              ))}
-            </Panel>
-            <Panel>
-              <PanelTitle
-                title="Your friends"
-                meta={`${friends.length} connected`}
-              />
-              {friends.map((f) => (
-                <Link
-                  className="friend-card"
-                  href={`/friends/${f.user_id}`}
-                  key={f.user_id}
-                >
-                  <span className="avatar">{initials(f.name)}</span>
-                  <div>
-                    <h3>{f.name}</h3>
-                    <p>Direct expenses and settlements</p>
-                  </div>
-                  <span className="status-pill">Connected</span>
-                  <ArrowRightOutlined />
-                </Link>
-              ))}
-              {!friends.length && (
-                <Empty
+        <Stack gap={5}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
+          )}
+
+          <Card>
+            <form className={s.search} onSubmit={search} role="search">
+              <Field label="Find people by name or email">
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="q"
+                    type="search"
+                    required
+                    minLength={2}
+                    placeholder="Name or email address"
+                  />
+                )}
+              </Field>
+              <Button
+                type="submit"
+                icon={<SearchOutlined />}
+                loading={searching}
+                className={s.searchButton}
+              >
+                Search
+              </Button>
+            </form>
+            {results && (
+              <div className={s.results}>
+                {results.length ? (
+                  <List aria-label="People found">
+                    {results.map((u) => {
+                      const path = `/api/v1/friends/${u.id}/request`;
+                      return (
+                        <li key={u.id}>
+                          <ListRow
+                            leading={
+                              <Avatar name={u.name} src={u.avatar_url} />
+                            }
+                            title={u.name}
+                            meta={u.email || "Settlr member"}
+                            trailing={
+                              <Button
+                                size="sm"
+                                icon={<UserAddOutlined />}
+                                loading={busy === path}
+                                onClick={() =>
+                                  void act(
+                                    path,
+                                    `Friend request sent to ${u.name}.`,
+                                  )
+                                }
+                                aria-label={`Add ${u.name}`}
+                              >
+                                Add
+                              </Button>
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </List>
+                ) : (
+                  <EmptyState
+                    title="Nobody matched"
+                    text="Try their full name or the email they use on Settlr."
+                  />
+                )}
+              </div>
+            )}
+          </Card>
+
+          {requests.length > 0 && (
+            <Section
+              title="Requests"
+              meta={
+                <Badge tone="brand">
+                  {plural(requests.length, "request")} waiting
+                </Badge>
+              }
+            >
+              <Card flush>
+                <List aria-label="Friend requests">
+                  {requests.map((r) => {
+                    const accept = `/api/v1/friends/${r.from_user}/accept`;
+                    const reject = `/api/v1/friends/${r.from_user}/reject`;
+                    return (
+                      <li key={r.friendship_id}>
+                        <ListRow
+                          leading={
+                            <Avatar
+                              name={r.name}
+                              src={r.avatar_url}
+                              tone="warm"
+                            />
+                          }
+                          title={r.name}
+                          meta="Wants to connect"
+                          trailing={
+                            <Stack direction="row" gap={2}>
+                              <Button
+                                size="sm"
+                                icon={<CloseOutlined />}
+                                loading={busy === reject}
+                                disabled={busy === accept}
+                                onClick={() => void act(reject)}
+                                aria-label={`Reject ${r.name}`}
+                              >
+                                Decline
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                icon={<CheckOutlined />}
+                                loading={busy === accept}
+                                disabled={busy === reject}
+                                onClick={() =>
+                                  void act(
+                                    accept,
+                                    `You and ${r.name} are now friends.`,
+                                  )
+                                }
+                                aria-label={`Accept ${r.name}`}
+                              >
+                                Accept
+                              </Button>
+                            </Stack>
+                          }
+                        />
+                      </li>
+                    );
+                  })}
+                </List>
+              </Card>
+            </Section>
+          )}
+
+          <Section title="Your friends" meta={`${friends.length} connected`}>
+            {friends.length ? (
+              <Card flush>
+                <List aria-label="Your friends">
+                  {friends.map((f) => (
+                    <li key={f.user_id}>
+                      <ListRow
+                        href={`/friends/${f.user_id}`}
+                        leading={<Avatar name={f.name} src={f.avatar_url} />}
+                        title={f.name}
+                        meta="Direct expenses and settlements"
+                        trailing={<Badge tone="positive">Connected</Badge>}
+                      />
+                    </li>
+                  ))}
+                </List>
+              </Card>
+            ) : (
+              <Card>
+                <EmptyState
                   icon={<TeamOutlined />}
-                  text="Search for someone you know and send a friend request."
+                  title="No friends yet"
+                  text="Search for someone you know and send a friend request, or invite them by email."
+                  action={
+                    <Button
+                      variant="primary"
+                      icon={<MailOutlined />}
+                      onClick={() => setInviting(true)}
+                    >
+                      Invite by email
+                    </Button>
+                  }
                 />
-              )}
-            </Panel>
-          </div>
-          <div>
-            <Panel>
-              <PanelTitle
-                title="Invite by email"
-                meta="Add a friend directly"
-                action={<MailOutlined />}
-              />
-              {sent && (
-                <p className="success-note" role="status">
-                  {sent}
-                </p>
-              )}
-              <form className="stack-form" onSubmit={inviteByEmail}>
-                <label>
-                  Friend’s email
-                  <input
+              </Card>
+            )}
+          </Section>
+        </Stack>
+      )}
+
+      {inviting && (
+        <Sheet
+          title="Invite by email"
+          description="They get a link to join Settlr and connect with you."
+          onClose={closeInvite}
+        >
+          <form onSubmit={inviteByEmail}>
+            <Stack gap={4}>
+              <Field label="Friend’s email">
+                {(a) => (
+                  <Input
+                    {...a}
                     name="email"
                     type="email"
                     required
                     placeholder="friend@example.com"
+                    autoComplete="email"
+                    data-autofocus
                   />
-                </label>
-                <button className="button primary">
-                  <SendOutlined /> Send invitation
-                </button>
-              </form>
-            </Panel>
-            <Panel>
-              <PanelTitle
-                title="Requests"
-                meta={`${requests.length} waiting`}
+                )}
+              </Field>
+              <FormActions
+                error={inviteError}
+                primary={
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    icon={<SendOutlined />}
+                    loading={inviteBusy}
+                  >
+                    Send invitation
+                  </Button>
+                }
+                secondary={
+                  <Button type="button" onClick={closeInvite}>
+                    Cancel
+                  </Button>
+                }
               />
-              {requests.map((r) => (
-                <article className="request-card" key={r.friendship_id}>
-                  <span className="avatar soft">{initials(r.name)}</span>
-                  <div>
-                    <strong>{r.name}</strong>
-                    <small>Wants to connect</small>
-                  </div>
-                  <button
-                    className="accept"
-                    onClick={() =>
-                      void act(`/api/v1/friends/${r.from_user}/accept`)
-                    }
-                    aria-label={`Accept ${r.name}`}
-                  >
-                    <CheckOutlined />
-                  </button>
-                  <button
-                    className="reject"
-                    onClick={() =>
-                      void act(`/api/v1/friends/${r.from_user}/reject`)
-                    }
-                    aria-label={`Reject ${r.name}`}
-                  >
-                    <CloseOutlined />
-                  </button>
-                </article>
-              ))}
-              {!requests.length && (
-                <Empty
-                  title="No pending requests"
-                  text="New requests will appear here."
-                />
-              )}
-            </Panel>
-          </div>
-          {error && <ErrorState message={error} retry={load} />}
-        </div>
+            </Stack>
+          </form>
+        </Sheet>
       )}
-    </AppShell>
+    </>
   );
 }

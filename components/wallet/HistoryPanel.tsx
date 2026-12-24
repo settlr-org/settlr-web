@@ -1,7 +1,18 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { FilterOutlined, SearchOutlined } from "@ant-design/icons";
-import { Empty, Panel } from "../UI";
+import { FilterOutlined } from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Field,
+  InlineError,
+  Input,
+  Section,
+  Select,
+  SkeletonRows,
+} from "../ui";
 import { apiFetch } from "../../lib/api";
 import {
   Account,
@@ -17,6 +28,7 @@ import {
 import { readShowAdjustments, writeShowAdjustments } from "../../lib/prefs";
 import { accountMap, categoryMap, errorText } from "./data";
 import { LedgerTable } from "./LedgerTable";
+import s from "./wallet.module.css";
 
 const TYPE_OPTIONS: { value: "" | LedgerType; label: string }[] = [
   { value: "", label: "All types" },
@@ -135,101 +147,113 @@ export function HistoryPanel({
   const categoriesById = useMemo(() => categoryMap(categories), [categories]);
 
   return (
-    <Panel className="history-panel">
-      <div className="history-head">
-        <h2>{title}</h2>
-        <div className="history-tools">
-          <label className="search history-search">
-            <SearchOutlined aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="Search transactions"
-              aria-label="Search transactions"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </label>
+    <Section
+      title={title}
+      meta={
+        entries.length
+          ? `${entries.length}${cursor ? "+" : ""} in this period`
+          : undefined
+      }
+      action={
+        <div className={s.tools}>
           {!accountId && (
-            <button
-              type="button"
-              className={showAdjustments ? "chip active" : "chip"}
-              aria-pressed={showAdjustments}
-              onClick={toggleAdjustments}
-            >
+            <Chip selected={showAdjustments} onClick={toggleAdjustments}>
               Show adjustments
-            </button>
+            </Chip>
           )}
-          <button
-            type="button"
-            className="button"
+          <Button
+            size="sm"
+            icon={<FilterOutlined />}
             aria-expanded={showFilters}
             aria-controls="history-filters"
             onClick={() => setShowFilters((v) => !v)}
           >
-            <FilterOutlined /> Filters{active ? ` (${active})` : ""}
-          </button>
+            Filters{active ? ` (${active})` : ""}
+          </Button>
+        </div>
+      }
+    >
+      <div className={s.toolbar}>
+        <div className={s.search}>
+          <Input
+            type="search"
+            placeholder="Search transactions"
+            aria-label="Search transactions"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
       </div>
       {showFilters && (
-        <div className="history-filters" id="history-filters">
-          <label>
-            Type
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as "" | LedgerType)}
-            >
-              {TYPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!accountId && (
-            <label>
-              Account
-              <select
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
+        <div className={s.filters} id="history-filters">
+          <Field label="Type">
+            {(a) => (
+              <Select
+                {...a}
+                value={type}
+                onChange={(e) => setType(e.target.value as "" | LedgerType)}
               >
-                <option value="">All accounts</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
+                {TYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            )}
+          </Field>
+          {!accountId && (
+            <Field label="Account">
+              {(a) => (
+                <Select
+                  {...a}
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                >
+                  <option value="">All accounts</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
           )}
-          <label>
-            Category
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Tag
-            <select value={tag} onChange={(e) => setTag(e.target.value)}>
-              <option value="">All tags</option>
-              {tags.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label="Category">
+            {(a) => (
+              <Select
+                {...a}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Tag">
+            {(a) => (
+              <Select
+                {...a}
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+              >
+                <option value="">All tags</option>
+                {tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
           {active > 0 && (
-            <button
-              type="button"
-              className="text-button"
+            <Button
+              variant="ghost"
               onClick={() => {
                 setType("");
                 setAccount("");
@@ -238,48 +262,49 @@ export function HistoryPanel({
               }}
             >
               Clear filters
-            </button>
+            </Button>
           )}
         </div>
       )}
       {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
+        <InlineError
+          message={error}
+          onDismiss={() => setError("")}
+          className={s.search}
+        />
       )}
       <div aria-busy={loading} aria-live="polite">
-        {loading && !entries.length ? (
-          <p className="muted-copy history-status">Loading history…</p>
-        ) : entries.length ? (
-          <LedgerTable
-            entries={entries}
-            accounts={accountsById}
-            categories={categoriesById}
-            accountId={accountId}
-            onOpen={onOpen}
-            caption={title}
-          />
-        ) : (
-          <Empty
-            title="No transactions"
-            text={
-              query || active
-                ? "Nothing matches these filters in this period."
-                : "Nothing recorded in this period yet."
-            }
-          />
-        )}
+        <Card flush>
+          {loading && !entries.length ? (
+            <SkeletonRows count={5} />
+          ) : entries.length ? (
+            <LedgerTable
+              entries={entries}
+              accounts={accountsById}
+              categories={categoriesById}
+              accountId={accountId}
+              onOpen={onOpen}
+              caption={title}
+            />
+          ) : (
+            <EmptyState
+              title="No transactions"
+              text={
+                query || active
+                  ? "Nothing matches these filters in this period."
+                  : "Nothing recorded in this period yet."
+              }
+            />
+          )}
+          {cursor && (
+            <div className={s.loadMore}>
+              <Button full loading={more} onClick={() => void loadMore()}>
+                {more ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
+        </Card>
       </div>
-      {cursor && (
-        <button
-          type="button"
-          className="button full load-more"
-          disabled={more}
-          onClick={() => void loadMore()}
-        >
-          {more ? "Loading…" : "Load more"}
-        </button>
-      )}
-    </Panel>
+    </Section>
   );
 }

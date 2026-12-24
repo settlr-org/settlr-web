@@ -1,12 +1,23 @@
 "use client";
 import { FormEvent, useState } from "react";
-import { DeleteOutlined } from "@ant-design/icons";
-import { Modal } from "../UI";
+import { DeleteOutlined, WarningOutlined } from "@ant-design/icons";
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  FieldRow,
+  FormActions,
+  Input,
+  Select,
+  Sheet,
+  Stack,
+  formatAmount,
+} from "../ui";
 import { ApiError } from "../../lib/api";
 import {
   Account,
   CURRENCIES,
-  formatMoney,
   minorToInput,
   missingRatesText,
   evaluateExpression,
@@ -15,6 +26,7 @@ import {
 } from "../../lib/wallet";
 import { errorText, walletWrite } from "./data";
 import { ColourPicker, IconPicker } from "./Pickers";
+import s from "./wallet.module.css";
 
 /** Create or edit an account. */
 export function AccountFormModal({
@@ -33,13 +45,18 @@ export function AccountFormModal({
   const [color, setColor] = useState(account?.color || suggestColour(count));
   const [icon, setIcon] = useState(account?.icon || "wallet");
   const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState<{
+    name?: string;
+    initial_balance?: string;
+  }>({});
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name") || "").trim();
+    setFieldError({});
     if (!name) {
-      setError("Give the account a name.");
+      setFieldError({ name: "Give the account a name." });
       return;
     }
     const body: Record<string, unknown> = {
@@ -59,7 +76,9 @@ export function AccountFormModal({
       if (initial) {
         const value = evaluateExpression(initial);
         if (value === null) {
-          setError("Initial balance must be a number.");
+          setFieldError({
+            initial_balance: "Initial balance must be a number.",
+          });
           return;
         }
         body.initial_balance = toMinor(value);
@@ -81,92 +100,100 @@ export function AccountFormModal({
     }
   };
   return (
-    <Modal
+    <Sheet
       title={account ? "Edit account" : "New account"}
-      subtitle={
+      description={
         account
           ? "Currency can only change while the account has no activity."
           : "Bank, cash, card, e-wallet — each account keeps one currency."
       }
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit}>
-        <label>
-          Name
-          <input
-            name="name"
-            required
-            maxLength={100}
-            defaultValue={account?.name}
-            placeholder="Bank, Cash, eSewa…"
-            data-autofocus
-          />
-        </label>
-        <div className="form-grid">
-          <label>
-            Currency
-            <select
-              name="currency"
-              defaultValue={account?.currency || baseCurrency}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          {!account && (
-            <label>
-              Initial balance
-              <input
-                name="initial_balance"
-                inputMode="decimal"
-                placeholder="0.00"
-                autoComplete="off"
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          <Field label="Name" error={fieldError.name}>
+            {(a) => (
+              <Input
+                {...a}
+                name="name"
+                required
+                maxLength={100}
+                defaultValue={account?.name}
+                placeholder="Bank, Cash, eSewa…"
+                data-autofocus
               />
-            </label>
-          )}
-        </div>
-        <ColourPicker value={color} onChange={setColor} />
-        <IconPicker value={icon} color={color} onChange={setIcon} />
-        <label className="check-label">
-          <input
-            type="checkbox"
+            )}
+          </Field>
+          <FieldRow>
+            <Field label="Currency">
+              {(a) => (
+                <Select
+                  {...a}
+                  name="currency"
+                  defaultValue={account?.currency || baseCurrency}
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {!account && (
+              <Field
+                label="Initial balance"
+                optional
+                error={fieldError.initial_balance}
+              >
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="initial_balance"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+            )}
+          </FieldRow>
+          <ColourPicker value={color} onChange={setColor} />
+          <IconPicker value={icon} color={color} onChange={setIcon} />
+          <Checkbox
             name="include_in_balance"
             defaultChecked={account?.include_in_balance ?? true}
+            label="Count in total balance"
           />
-          Count in total balance
-        </label>
-        {account && (
-          <>
-            <label className="check-label">
-              <input
-                type="checkbox"
+          {account && (
+            <>
+              <Checkbox
                 name="is_default"
                 defaultChecked={account.is_default}
                 disabled={account.is_default}
+                label="Default account"
               />
-              Default account
-            </label>
-            <label className="check-label">
-              <input
-                type="checkbox"
+              <Checkbox
                 name="archived"
                 defaultChecked={account.archived}
+                label="Archived (hidden from pickers)"
               />
-              Archived (hidden from pickers)
-            </label>
-          </>
-        )}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="button primary full" disabled={busy}>
-          {busy ? "Saving…" : account ? "Save account" : "Create account"}
-        </button>
+            </>
+          )}
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                {account ? "Save account" : "Create account"}
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
+          />
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -209,39 +236,51 @@ export function AdjustBalanceModal({
     }
   };
   return (
-    <Modal
+    <Dialog
       title="Set balance"
-      subtitle={`Current balance ${formatMoney(account.balance, account.currency)}. The difference is recorded as a balance adjustment.`}
+      description={`Current balance ${formatAmount(account.balance, account.currency, { sign: "auto" })}. The difference is recorded as a balance adjustment.`}
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit}>
-        {incomplete && (
-          <p className="warning-note">
-            This balance is incomplete: no rate for{" "}
-            {missingRatesText(account.missing_rates)}.{" "}
-            <a href="/settings#rates">Add an exchange rate</a> first.
-          </p>
-        )}
-        <label>
-          New balance ({account.currency})
-          <input
-            data-autofocus
-            inputMode="decimal"
-            autoComplete="off"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          {incomplete && (
+            <p className={s.note}>
+              <WarningOutlined aria-hidden="true" />
+              <span>
+                This balance is incomplete: no rate for{" "}
+                {missingRatesText(account.missing_rates)}.{" "}
+                <a href="/settings#rates">Add an exchange rate</a> first.
+              </span>
+            </p>
+          )}
+          <Field label={`New balance (${account.currency})`}>
+            {(a) => (
+              <Input
+                {...a}
+                data-autofocus
+                inputMode="decimal"
+                autoComplete="off"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+            )}
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                Set balance
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="button primary full" disabled={busy}>
-          {busy ? "Saving…" : "Set balance"}
-        </button>
+        </Stack>
       </form>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -272,35 +311,45 @@ export function DeleteAccountModal({
     }
   };
   return (
-    <Modal
+    <Dialog
       title="Delete account?"
-      subtitle="Its transactions are deleted too, and group expenses or settlements paid from it are unlinked. This cannot be undone."
+      description="Its transactions are deleted too, and group expenses or settlements paid from it are unlinked. This cannot be undone."
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit}>
-        <label>
-          Type “{account.name}” to confirm
-          <input
-            data-autofocus
-            value={typed}
-            autoComplete="off"
-            onChange={(e) => setTyped(e.target.value)}
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
+          <Field label={`Type “${account.name}” to confirm`}>
+            {(a) => (
+              <Input
+                {...a}
+                data-autofocus
+                value={typed}
+                autoComplete="off"
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            )}
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button
+                variant="danger"
+                type="submit"
+                icon={<DeleteOutlined />}
+                disabled={!matches}
+                loading={busy}
+              >
+                Delete account
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Keep account
+              </Button>
+            }
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="button full" onClick={onClose}>
-            Keep account
-          </button>
-          <button className="button danger full" disabled={!matches || busy}>
-            <DeleteOutlined /> Delete account
-          </button>
-        </div>
+        </Stack>
       </form>
-    </Modal>
+    </Dialog>
   );
 }
