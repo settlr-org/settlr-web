@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { DM_Mono, DM_Sans, Fraunces } from "next/font/google";
 import "./theme.generated.css";
+import "../components/ui/tokens.css";
 import "./globals.css";
 import { SessionProvider } from "../components/SessionProvider";
-import { WorkspaceLayout } from "../components/AppShell";
+import { WorkspaceLayout } from "../components/shell/AppShell";
 import { GoogleOAuthProvider } from "../components/GoogleOAuthProvider";
 
 const sans = DM_Sans({

@@ -1,0 +1,39 @@
+/* Scales for the Settlr UI library. Colour comes from theme.generated.css
+   (--st-<token>, from theme/theme.json); fonts from app/layout.tsx. */
+:root {
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 24px;
+  --ui-space-6: 32px;
+  --ui-space-7: 48px;
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 22px;
+  --ui-radius-pill: 999px;
+  --ui-shadow: 0 14px 34px var(--st-shadow-color);
+  --ui-shadow-strong: 0 18px 44px var(--st-shadow-strong);
+  --ui-font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --ui-font-display: var(--font-fraunces), Georgia, serif;
+  --ui-font-data: var(--font-dm-mono), ui-monospace, monospace;
+  --ui-display: 500 32px/36px var(--ui-font-display);
+  --ui-title: 500 22px/28px var(--ui-font-display);
+  --ui-heading: 600 17px/24px var(--ui-font-sans);
+  --ui-body: 400 16px/24px var(--ui-font-sans);
+  --ui-meta: 400 14px/20px var(--ui-font-sans);
+  --ui-caption: 600 12px/16px var(--ui-font-sans);
+  --ui-motion: 160ms;
+  --ui-motion-slow: 240ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-focus: 0 0 0 3px color-mix(in srgb, var(--st-primary) 45%, transparent);
+  --ui-control: 44px;
+  --ui-control-sm: 36px;
+  --ui-muted-strong: color-mix(in srgb, var(--st-muted) 80%, var(--st-ink));
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion: 0ms;
+    --ui-motion-slow: 0ms;
+  }
+}
