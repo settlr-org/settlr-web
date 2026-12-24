@@ -12,7 +12,7 @@ import {
   SwapOutlined,
   UserAddOutlined,
 } from "@ant-design/icons";
-import Link from "next/link";
+import Link from "../../../components/HoverLink";
 import { AppShell } from "../../../components/AppShell";
 import {
   Empty,

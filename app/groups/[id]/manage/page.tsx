@@ -1,7 +1,7 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "../../../../components/HoverLink";
 import {
   ArrowLeftOutlined,
   BarChartOutlined,

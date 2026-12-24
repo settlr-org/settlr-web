@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import Link from "next/link";
+import Link from "../components/HoverLink";
 import { Brand } from "../components/Brand";
 
 export default function ErrorBoundary({

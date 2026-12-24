@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../components/HoverLink";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {

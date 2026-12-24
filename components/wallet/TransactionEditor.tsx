@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "../HoverLink";
 import { useRouter } from "next/navigation";
 import {
   CopyOutlined,

@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
-import Link from "next/link";
+import Link from "./HoverLink";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BellOutlined,

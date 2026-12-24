@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "../../../../components/HoverLink";
 import { useParams } from "next/navigation";
 import {
   ArrowLeftOutlined,
