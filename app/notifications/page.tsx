@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { usePageData } from "../../components/usePageData";
 import {
   BellOutlined,
   CheckOutlined,
@@ -18,31 +19,24 @@ import {
 } from "../../components/UI";
 import { apiFetch } from "../../lib/api";
 import { Notification } from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 import { formatDateTime } from "../../lib/dates";
 export default function Notifications() {
-  const [data, setData] = useState<Notification[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setLoadFailure(null);
-      const r = await apiFetch<{ data: Notification[]; unread_count: number }>(
+  const {
+    data: inbox,
+    loading,
+    failure,
+    reload: load,
+  } = usePageData(
+    () =>
+      apiFetch<{ data: Notification[]; unread_count: number }>(
         "/api/v1/notifications?limit=100",
-      );
-      setData(r.data);
-      setUnread(r.unread_count);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load notifications."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      ),
+    [],
+    "Unable to load notifications.",
+  );
+  const data = inbox?.data ?? [];
+  const unread = inbox?.unread_count ?? 0;
   const read = async (id?: string) => {
     await apiFetch(
       id
@@ -75,9 +69,9 @@ export default function Notifications() {
     >
       {loading ? (
         <Loading />
-      ) : loadFailure ? (
+      ) : failure ? (
         <LoadError
-          failure={loadFailure}
+          failure={failure}
           retry={load}
           backHref="/overview"
           backLabel="Back to Home"

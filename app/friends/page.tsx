@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
+import { usePageData } from "../../components/usePageData";
 import Link from "../../components/HoverLink";
 import {
   CheckOutlined,
@@ -22,7 +23,6 @@ import {
 } from "../../components/UI";
 import { apiFetch } from "../../lib/api";
 import { Friend, FriendRequest, initials } from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 type SearchUser = {
   id: string;
   name: string;
@@ -30,31 +30,27 @@ type SearchUser = {
   avatar_url?: string;
 };
 export default function Friends() {
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [results, setResults] = useState<SearchUser[]>([]);
   const [sent, setSent] = useState("");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setLoadFailure(null);
+  const {
+    data,
+    loading,
+    failure,
+    reload: load,
+  } = usePageData(
+    async () => {
       const [f, r] = await Promise.all([
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),
         apiFetch<{ data: FriendRequest[] }>("/api/v1/friends/requests"),
       ]);
-      setFriends(f.data);
-      setRequests(r.data);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load friends."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { friends: f.data, requests: r.data };
+    },
+    [],
+    "Unable to load friends.",
+  );
+  const friends = data?.friends ?? [];
+  const requests = data?.requests ?? [];
   const search = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const q = new FormData(e.currentTarget).get("q");
@@ -101,9 +97,9 @@ export default function Friends() {
     >
       {loading ? (
         <Loading />
-      ) : loadFailure ? (
+      ) : failure ? (
         <LoadError
-          failure={loadFailure}
+          failure={failure}
           retry={load}
           backHref="/overview"
           backLabel="Back to Home"
