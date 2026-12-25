@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { asSplitMode, buildSplits, toMinor } from "../../../lib/splits";
 import { useParams, useRouter } from "next/navigation";
 import Link from "../../../components/HoverLink";
 import {
@@ -113,22 +114,29 @@ export default function ExpenseDetail() {
     event.preventDefault();
     if (!expense) return;
     const data = new FormData(event.currentTarget);
-    const splits = (expense.splits || []).map((split) => {
-      const base = { user_id: split.user_id };
-      const value = Number(data.get(`split-${split.user_id}`));
-      if (expense.split_mode === "EXACT")
-        return { ...base, amount: Math.round(value * 100) };
-      if (expense.split_mode === "PERCENTAGE")
-        return { ...base, percentage: value };
-      if (expense.split_mode === "SHARES") return { ...base, shares: value };
-      return base;
-    });
+    const amount = toMinor(data.get("amount") as string | null);
+    const ids = (expense.splits || []).map((split) => split.user_id);
+    const built = ids.length
+      ? buildSplits(
+          asSplitMode(expense.split_mode),
+          ids,
+          Object.fromEntries(
+            ids.map((uid) => [uid, String(data.get(`split-${uid}`) ?? "")]),
+          ),
+          amount,
+        )
+      : { ok: true as const, splits: [] };
+    if (!built.ok) {
+      setError(built.error);
+      return;
+    }
+    setError("");
     try {
       await apiFetch(`/api/v1/expenses/${id}`, {
         method: "PATCH",
         body: JSON.stringify({
           description: data.get("description"),
-          amount: Math.round(Number(data.get("amount")) * 100),
+          amount,
           currency: expense.currency,
           paid_by: data.get("paid_by"),
           expense_date: data.get("expense_date"),
@@ -136,7 +144,7 @@ export default function ExpenseDetail() {
           category_id: data.get("category_id") || "",
           notes: data.get("notes"),
           split_mode: expense.split_mode,
-          splits,
+          splits: built.splits,
           // Only the payer may link their own account; null unlinks it.
           ...(paidBy === user?.id
             ? { payer_account_id: payerAccount || null }
@@ -259,8 +267,8 @@ export default function ExpenseDetail() {
                 <input
                   name="amount"
                   type="number"
-                  min=".01"
-                  step=".01"
+                  min="0.01"
+                  step="0.01"
                   defaultValue={expense.amount / 100}
                   required
                 />
@@ -322,7 +330,7 @@ export default function ExpenseDetail() {
                         name={`split-${split.user_id}`}
                         type="number"
                         min="0"
-                        step={expense.split_mode === "EXACT" ? ".01" : "1"}
+                        step={expense.split_mode === "EXACT" ? "0.01" : "1"}
                         defaultValue={
                           expense.split_mode === "EXACT"
                             ? (split.amount || 0) / 100

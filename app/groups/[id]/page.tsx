@@ -24,6 +24,7 @@ import {
   PanelTitle,
   useConfirmation,
 } from "../../../components/UI";
+import { buildSplits, type SplitMode, toMinor } from "../../../lib/splits";
 import { apiFetch } from "../../../lib/api";
 import {
   Debt,
@@ -544,9 +545,7 @@ function ExpenseModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<"EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES">(
-    "EQUAL",
-  );
+  const [mode, setMode] = useState<SplitMode>("EQUAL");
   const [selected, setSelected] = useState<string[]>(members.map((m) => m.id));
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -557,17 +556,12 @@ function ExpenseModal({
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const amount = Math.round(Number(data.get("amount")) * 100);
-    const splits = selected.map((uid) => ({
-      user_id: uid,
-      ...(mode === "EXACT"
-        ? { amount: Math.round(Number(values[uid] || 0) * 100) }
-        : mode === "PERCENTAGE"
-          ? { percentage: Number(values[uid] || 0) }
-          : mode === "SHARES"
-            ? { shares: Number(values[uid] || 0) }
-            : {}),
-    }));
+    const amount = toMinor(data.get("amount") as string | null);
+    const built = buildSplits(mode, selected, values, amount);
+    if (!built.ok) {
+      setError(built.error);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -583,7 +577,7 @@ function ExpenseModal({
           notes: data.get("notes"),
           expense_date: data.get("expense_date"),
           split_mode: mode,
-          splits,
+          splits: built.splits,
           ...(payerAccount && paidBy === userId
             ? { payer_account_id: payerAccount }
             : {}),
@@ -705,7 +699,7 @@ function ExpenseModal({
                       }
                       type="number"
                       min="0"
-                      step={mode === "EXACT" ? ".01" : "1"}
+                      step={mode === "EXACT" ? "0.01" : "1"}
                       placeholder={
                         mode === "EXACT"
                           ? group.currency

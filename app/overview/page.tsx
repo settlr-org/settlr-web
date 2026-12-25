@@ -21,6 +21,7 @@ import {
   Panel,
   PanelTitle,
 } from "../../components/UI";
+import { buildSplits, type SplitMode, toMinor } from "../../lib/splits";
 import { apiFetch, readApiCache } from "../../lib/api";
 import {
   buildLedgerQuery,
@@ -492,9 +493,7 @@ function QuickExpenseModal({
   const [members, setMembers] = useState<Member[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState<"EQUAL" | "EXACT" | "PERCENTAGE" | "SHARES">(
-    "EQUAL",
-  );
+  const [mode, setMode] = useState<SplitMode>("EQUAL");
   const [paidBy, setPaidBy] = useState(userId);
   const [expenseDate, setExpenseDate] = useState(prefill?.date || todayISO());
   const [notes, setNotes] = useState(prefill?.notes || "");
@@ -543,41 +542,16 @@ function QuickExpenseModal({
     const data = new FormData(event.currentTarget);
     const rawAmount = data.get("amount");
     const description = String(data.get("description") || "").trim();
-    const amount = Math.round(Number(rawAmount) * 100);
+    const amount = toMinor(rawAmount as string | null);
     if (!groupId || !description || !Number.isFinite(amount) || amount <= 0) {
       setError("Choose a group and enter a description and amount.");
       return;
     }
-    if (!selected.length) {
-      setError("Select at least one participant.");
+    const built = buildSplits(mode, selected, values, amount);
+    if (!built.ok) {
+      setError(built.error);
       return;
     }
-    if (mode !== "EQUAL") {
-      for (const uid of selected) {
-        const v = values[uid];
-        if (
-          v === undefined ||
-          v === "" ||
-          Number.isNaN(Number(v)) ||
-          Number(v) <= 0
-        ) {
-          setError(
-            `Enter a valid ${mode.toLowerCase()} value for every participant.`,
-          );
-          return;
-        }
-      }
-    }
-    const splits = selected.map((uid) => ({
-      user_id: uid,
-      ...(mode === "EXACT"
-        ? { amount: Math.round(Number(values[uid] || 0) * 100) }
-        : mode === "PERCENTAGE"
-          ? { percentage: Number(values[uid] || 0) }
-          : mode === "SHARES"
-            ? { shares: Number(values[uid] || 0) }
-            : {}),
-    }));
     setBusy(true);
     setError("");
     try {
@@ -593,7 +567,7 @@ function QuickExpenseModal({
           notes: notes || undefined,
           expense_date: String(data.get("expense_date") || expenseDate),
           split_mode: mode,
-          splits,
+          splits: built.splits,
           ...(payerAccount && String(data.get("paid_by") || paidBy) === userId
             ? { payer_account_id: payerAccount }
             : {}),
