@@ -1,0 +1,23 @@
+.heroHead {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.heroSub {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  margin: 0;
+}
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  font: var(--ui-meta);
+  color: var(--st-warning);
+  margin: 0;
+}
+.missing a {
+  color: var(--st-primary);
+}

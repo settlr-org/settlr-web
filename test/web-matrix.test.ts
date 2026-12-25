@@ -61,7 +61,23 @@ function isSlice2(id: string): boolean {
 }
 const cssPath = path.join(process.cwd(), "app/globals.css");
 const css = fs.readFileSync(cssPath, "utf8");
-const appShellPath = path.join(process.cwd(), "components/AppShell.tsx");
+const appShellPath = path.join(process.cwd(), "components/shell/AppShell.tsx");
+const shellCss = fs.readFileSync(
+  path.join(process.cwd(), "components/shell/AppShell.module.css"),
+  "utf8",
+);
+const dataCss = fs.readFileSync(
+  path.join(process.cwd(), "components/ui/Data.module.css"),
+  "utf8",
+);
+const authCss = fs.readFileSync(
+  path.join(process.cwd(), "components/auth.module.css"),
+  "utf8",
+);
+const quickAdd = fs.readFileSync(
+  path.join(process.cwd(), "app/overview/QuickAdd.tsx"),
+  "utf8",
+);
 const appShell = fs.readFileSync(appShellPath, "utf8");
 const overviewPath = path.join(process.cwd(), "app/overview/page.tsx");
 const overview = fs.readFileSync(overviewPath, "utf8");
@@ -269,16 +285,15 @@ describe("notification dot — components/AppShell.tsx:177 app/globals.css:318",
     expect(hasUnreadClass(0)).not.toContain("has-unread");
   });
 
-  it("CSS dot exists with pulse animation (app/globals.css:318,336)", () => {
-    expect(css).toContain(".notification-dot");
-    expect(css).toContain("pulse-dot");
-    expect(css).toContain("background: var(--st-notification-dot)");
-    expect(appShell).toContain("notification-dot");
+  it("CSS dot uses the notification token (components/shell/AppShell.module.css)", () => {
+    expect(shellCss).toContain(".navDot");
+    expect(shellCss).toContain("background: var(--st-notification-dot)");
+    expect(appShell).toContain("s.navDot");
   });
 
-  it("sidebar and topbar both render dot (components/AppShell.tsx:177,210-213)", () => {
-    const matches = (appShell.match(/notification-dot/g) || []).length;
-    expect(matches).toBeGreaterThanOrEqual(2);
+  it("rail shows the dot and the top bar bell announces the count", () => {
+    expect(appShell).toContain("aria-label={`${unread} unread`}");
+    expect(appShell).toContain("`Notifications, ${unread} unread`");
   });
 });
 
@@ -307,9 +322,9 @@ describe("balance color — app/overview/page.tsx:124 app/globals.css:459", () =
     expect(netBalanceClass(net)).toBe(cls);
   });
 
-  it("you_owe always negative class (app/overview/page.tsx:142)", () => {
+  it("you_owe renders as an outgoing amount (app/overview/page.tsx)", () => {
     expect(youOweClass()).toBe("negative");
-    expect(overview).toContain('className="negative"');
+    expect(overview).toContain('tone="out"');
   });
 
   it.each([
@@ -324,41 +339,38 @@ describe("balance color — app/overview/page.tsx:124 app/globals.css:459", () =
     },
   );
 
-  it("group card balance negative when b.balance <0 (app/overview/page.tsx:286, app/groups/page.tsx:133, app/groups/[id]/page.tsx:184)", () => {
+  it("group card balance is signed and toned by its sign (app/overview/page.tsx, app/groups/page.tsx)", () => {
     const cls = (balance: number) => (balance < 0 ? "negative" : "");
     expect(cls(-5)).toBe("negative");
     expect(cls(5)).toBe("");
-    expect(overview).toContain('(b?.balance ?? 0) < 0 ? "negative"');
+    expect(overview).toContain('tone="auto"');
+    expect(overview).toContain('sign="always"');
   });
 
-  it("CSS negative uses var(--danger) (app/globals.css:460)", () => {
-    expect(css).toContain(".negative");
-    expect(css).toContain("var(--danger)");
+  it("outgoing amounts use the negative token (components/ui/Data.module.css)", () => {
+    expect(dataCss).toMatch(/\.out\s*\{[^}]*color:\s*var\(--st-negative\)/);
+    expect(dataCss).toMatch(/\.in\s*\{[^}]*color:\s*var\(--st-positive\)/);
   });
 });
 
 // ---------- seal 34px (app/globals.css:2650 verification-seal) ----------
 describe("seal sizing — app/globals.css:2650", () => {
-  it("verification-seal 58px desktop (app/globals.css:2650)", () => {
-    expect(css).toMatch(/\.verification-seal\s*\{[^}]*width:\s*58px/);
-    expect(css).toMatch(/\.verification-seal\s*\{[^}]*height:\s*58px/);
+  it("verification seal 58px desktop (components/auth.module.css)", () => {
+    expect(authCss).toMatch(/\.seal\s*\{[^}]*width:\s*58px/);
+    expect(authCss).toMatch(/\.seal\s*\{[^}]*height:\s*58px/);
   });
 
-  it("verification-seal 34px mobile (app/globals.css:2662)", () => {
-    // inside @media (max-width: 720px)
-    const mobileSection = css.slice(css.indexOf("@media (max-width: 720px)"));
-    expect(mobileSection).toContain(".verification-seal");
-    expect(css).toContain("width: 34px");
-    expect(css).toContain("height: 34px");
-    // font-size 16 vs 25
-    expect(css).toContain("font-size: 16px");
-  });
-
-  it("seal uses brand-soft background and brand color (app/globals.css:2657)", () => {
-    expect(css).toMatch(
-      /\.verification-seal[^}]*background:\s*var\(--brand-soft\)/,
+  it("verification seal shrinks on phones", () => {
+    const mobileSection = authCss.slice(authCss.indexOf("@media"));
+    expect(mobileSection).toMatch(/\.seal\s*\{[^}]*width:\s*48px/);
+    expect(mobileSection).toMatch(
+      /\.seal\s*\{[^}]*font:\s*var\(--ui-glyph-md\)/,
     );
-    expect(css).toMatch(/\.verification-seal[^}]*color:\s*var\(--brand\)/);
+  });
+
+  it("seal uses brand-soft background and brand color", () => {
+    expect(authCss).toMatch(/\.seal[^}]*background:\s*var\(--st-brand-soft\)/);
+    expect(authCss).toMatch(/\.seal[^}]*color:\s*var\(--st-primary\)/);
   });
 });
 
@@ -389,8 +401,8 @@ describe("debt IDs & name mapping — app/groups/[id]/page.tsx:301 lib/types.ts:
     expect(typeof out).toBe("string");
   });
 
-  it("settlement suggestion uses debts[0] only (app/overview/page.tsx:818)", () => {
-    expect(overview).toContain("debts[0]");
+  it("settlement suggestion uses debts[0] only (app/overview/QuickAdd.tsx)", () => {
+    expect(quickAdd).toContain("debts[0]");
     const debts: Debt[] = [
       { from_user: "a", to_user: "b", amount: 500 },
       { from_user: "c", to_user: "d", amount: 600 },
@@ -401,26 +413,24 @@ describe("debt IDs & name mapping — app/groups/[id]/page.tsx:301 lib/types.ts:
 
 // ---------- mobile nav icon (components/AppShell.tsx:244) ----------
 describe("mobile nav — components/AppShell.tsx:244 app/globals.css:731", () => {
-  it("mobile-nav has 7 shrinkable grid columns around a 64px add button (app/globals.css:829)", () => {
-    // minmax(0, 1fr) lets the columns shrink below their label width at 320px.
-    expect(css).toMatch(
-      /grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\) 64px repeat\(3, minmax\(0, 1fr\)\)/,
+  it("bottom nav is a five-column grid shown only under 768px (components/shell/AppShell.module.css)", () => {
+    const phone = shellCss.slice(shellCss.indexOf("@media (max-width: 767px)"));
+    expect(phone).toMatch(
+      /\.bottomNav\s*\{[^}]*grid-template-columns:\s*repeat\(5, 1fr\)/,
     );
-    expect(css).toContain(".mobile-nav");
+    expect(shellCss).toMatch(/\.bottomNav\s*\{[^}]*display:\s*none/);
   });
 
-  it("mobile-nav contains 6 Link + 1 button (components/AppShell.tsx:244-296)", () => {
-    // Count nav items in mobile-nav section
-    const mobileSection = appShell.slice(
-      appShell.indexOf('className="mobile-nav"'),
-    );
-    const linkCount = (mobileSection.match(/<Link/g) || []).length;
-    const buttonCount = (mobileSection.match(/<button/g) || []).length;
-    expect(linkCount).toBe(6);
-    expect(buttonCount).toBe(1);
+  it("bottom nav holds Home, Groups, Add, Wallet and a More menu (components/shell/AppShell.tsx)", () => {
+    const mobileSection = appShell.slice(appShell.indexOf("s.bottomNav"));
+    expect(mobileSection).toContain("navLink(primary[0], s.bottomItem)");
+    expect(mobileSection).toContain("navLink(primary[1], s.bottomItem)");
+    expect(mobileSection).toContain("navLink(primary[3], s.bottomItem)");
+    expect(mobileSection).toContain("s.bottomAdd");
+    expect(mobileSection).toContain('label="More"');
   });
 
-  it("mobile-nav icons: Home, Team, User, Wallet, UnorderedList, Setting plus Plus for add (components/AppShell.tsx:244-296)", () => {
+  it("nav icons: Home, Team, User, Wallet, UnorderedList, Setting plus Plus for add (components/shell/AppShell.tsx)", () => {
     expect(appShell).toContain("HomeOutlined");
     expect(appShell).toContain("TeamOutlined");
     expect(appShell).toContain("UserOutlined");
@@ -430,7 +440,7 @@ describe("mobile nav — components/AppShell.tsx:244 app/globals.css:731", () =>
     expect(appShell).toContain("PlusOutlined");
   });
 
-  it("mobile-nav labels: Home Groups Friends Wallet Activity Settings (components/AppShell.tsx:249-295)", () => {
+  it("nav labels: Home Groups Friends Wallet Activity Settings (components/shell/AppShell.tsx)", () => {
     const labels = [
       "Home",
       "Groups",
@@ -543,15 +553,11 @@ describe("color token contract", () => {
 
   it("--accent alias maps to --st-accent", () => {
     expect(css).toContain("--accent: var(--st-accent)");
-    expect(css).toContain("linear-gradient(var(--brand), var(--accent))");
   });
 });
 
 describe("workspace shortcuts", () => {
-  const shell = fs.readFileSync(
-    path.join(process.cwd(), "components/AppShell.tsx"),
-    "utf8",
-  );
+  const shell = appShell;
 
   it("offers keyboard routes for search and the primary creation action", () => {
     expect(shell).toContain('router.push("/search")');
@@ -568,35 +574,39 @@ describe("workspace shortcuts", () => {
 
 // ---------- mobile hides (app/globals.css:744,752,879,815) ----------
 describe("mobile hides — app/globals.css:2606 @media 720px", () => {
-  it("sidebar display none at max-width 720 (app/globals.css:751)", () => {
-    expect(css).toContain("@media (max-width: 720px)");
-    const mobileCss = css.slice(css.indexOf("@media (max-width: 720px)"));
-    expect(mobileCss).toContain(".sidebar");
-    expect(mobileCss).toContain("display: none");
+  it("rail hidden under 768px (components/shell/AppShell.module.css)", () => {
+    const phone = shellCss.slice(shellCss.indexOf("@media (max-width: 767px)"));
+    expect(phone).toMatch(/\.rail\s*\{[^}]*display:\s*none/);
   });
 
-  it("search hidden at 1050px (app/globals.css:744)", () => {
-    expect(css).toContain("@media (max-width: 1050px)");
-    expect(css).toContain(".search");
-    expect(css).toMatch(/\.search\s*\{[^}]*display:\s*none/);
-  });
-
-  it("only the generic add-expense action is hidden on mobile; page actions stay reachable", () => {
-    expect(appShell).toContain("button primary default-add");
-    expect(css).toMatch(/\.top-actions \.default-add\s*\{[^}]*display:\s*none/);
-    expect(css).not.toMatch(
-      /\.top-actions \.button\.primary\s*\{[^}]*display:\s*none/,
+  it("search label and shortcut hint hidden under 1100px", () => {
+    const narrow = shellCss.slice(
+      shellCss.indexOf("@media (max-width: 1099px)"),
+    );
+    expect(narrow).toMatch(
+      /\.topSearchLabel,\s*\.topSearch kbd\s*\{[^}]*display:\s*none/,
     );
   });
 
-  it("group-card balance stays visible on mobile", () => {
-    expect(css).toContain(".group-card > strong");
-    expect(css).not.toMatch(/\.group-card > strong\s*\{[^}]*display:\s*none/);
+  it("the rail Add button gives way to the bottom bar's Add on phones; page actions stay", () => {
+    expect(appShell).toContain('href="/overview?add=1"');
+    expect(appShell).toContain("s.bottomAdd");
+    expect(shellCss).not.toMatch(/\.main\s+button\s*\{[^}]*display:\s*none/);
   });
 
-  it("stats-strip and management-grid collapse to 1fr on mobile (app/globals.css:1163-1175)", () => {
-    expect(css).toContain(".stats-strip");
-    expect(css).toContain("grid-template-columns: 1fr");
+  it("the old global stylesheet is down to tokens, reset and charts", () => {
+    expect(css.split("\n").length).toBeLessThan(400);
+    expect(css).not.toContain(".sidebar");
+    expect(css).not.toContain(".modal");
+  });
+
+  it("page layouts live in CSS modules beside their pages", () => {
+    expect(
+      fs.existsSync(path.join(process.cwd(), "app/groups/page.module.css")),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(process.cwd(), "app/overview/page.module.css")),
+    ).toBe(true);
   });
 });
 
@@ -680,32 +690,34 @@ describe("expense split matrix — lib/splits.ts", () => {
     expect(toMinor("0.005")).toBe(1); // rounding edge
   });
 
-  it("QuickExpense choose step has Shared vs Personal (Wallet) (app/overview/page.tsx)", () => {
-    expect(overview).toContain("Shared expense");
-    expect(overview).toContain("Personal transaction");
+  it("Quick add offers Expense, Settle up and New group, and points personal spending at the Wallet (app/overview/QuickAdd.tsx)", () => {
+    for (const label of ["Expense", "Settle up", "New group"])
+      expect(quickAdd).toContain(`label: "${label}"`);
+    expect(quickAdd).toContain("Personal transaction");
     // Personal expenses are wallet EXPENSE transactions now.
-    expect(overview).toContain('href="/wallet?add=expense"');
+    expect(quickAdd).toContain('href="/wallet?add=expense"');
   });
 
-  it("group type options TRIP/HOME/COUPLE/OTHER exist in both modals (app/overview/page.tsx)", () => {
+  it("group type options TRIP/HOME/COUPLE/OTHER exist in the quick group form and on the groups page", () => {
+    const groups = fs.readFileSync(
+      path.join(process.cwd(), "app/groups/page.tsx"),
+      "utf8",
+    );
     for (const t of ["TRIP", "HOME", "COUPLE", "OTHER"]) {
-      expect(overview).toContain(`value="${t}"`);
+      expect(groups).toContain(`id: "${t}"`);
+      expect(quickAdd).toContain(`"${t}"`);
     }
   });
 });
 
 // ---------- Quick Actions 3 + invite flows ----------
 describe("quick actions & invite flows — app/overview/page.tsx:148 app/invite/[token]/page.tsx:33", () => {
-  it("balance card carries Settle up and New group; the wallet card replaces the quick-actions panel", () => {
-    const start = overview.indexOf('className="balance-actions"');
-    const end = overview.indexOf("</div>", start);
-    const actions = overview.slice(start, end !== -1 ? end : start + 2000);
-    expect((actions.match(/<button/g) || []).length).toBe(2);
-    expect(actions).toContain("Settle up");
-    expect(actions).toContain("New group");
-    expect(overview).not.toContain('className="quick-card"');
-    expect(overview).toContain('className="wallet-card"');
+  it("home header carries Add expense and Settle up; the wallet card links to the wallet", () => {
+    expect(overview).toContain("Settle up");
     expect(overview).toContain("Add expense");
+    expect(overview).toContain("Open wallet");
+    expect(overview).not.toContain("quick-card");
+    expect(overview).toContain("QuickAdd");
   });
 
   it("invite flow tries group invite then friend fallback 404 (app/invite/[token]/page.tsx:26-39)", () => {

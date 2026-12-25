@@ -132,3 +132,41 @@ export function buildSplits(
     splits: participants.map((user_id, i) => ({ user_id, shares: shares[i] })),
   };
 }
+
+/** What a split-amount lookup needs from an expense; `splits` may be absent. */
+export type SplitSource = {
+  amount: number;
+  split_mode: string;
+  splits?: SplitPayload[] | null;
+};
+
+/**
+ * One participant's part of an expense in minor units, from its split rule.
+ * `null` when the splits are unknown or the rule lacks the value it needs;
+ * 0 when the person is not a participant.
+ */
+export function participantAmount(
+  expense: SplitSource,
+  userId: string,
+): number | null {
+  const splits = expense.splits;
+  if (!splits?.length) return null;
+  const mine = splits.find((split) => split.user_id === userId);
+  if (!mine) return 0;
+  switch (asSplitMode(expense.split_mode)) {
+    case "EXACT":
+      return mine.amount ?? null;
+    case "PERCENTAGE":
+      return mine.percentage == null
+        ? null
+        : Math.round((expense.amount * mine.percentage) / 100);
+    case "SHARES": {
+      const total = splits.reduce((n, split) => n + (split.shares ?? 0), 0);
+      return total && mine.shares != null
+        ? Math.round((expense.amount * mine.shares) / total)
+        : null;
+    }
+    default:
+      return Math.round(expense.amount / splits.length);
+  }
+}

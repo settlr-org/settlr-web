@@ -1,0 +1,41 @@
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.glyph {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--ui-radius-pill);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph);
+}
+.note {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+.danger {
+  border-color: var(--st-negative);
+}
+.dangerGlyph {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph);
+  background: var(--st-negative-soft);
+  color: var(--st-negative);
+}

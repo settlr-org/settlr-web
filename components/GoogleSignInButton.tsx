@@ -1,6 +1,7 @@
 "use client";
 
 import { GoogleLogin } from "@react-oauth/google";
+import a from "./auth.module.css";
 import { googleOAuthEnabled } from "./GoogleOAuthProvider";
 
 export function GoogleSignInButton({
@@ -14,7 +15,7 @@ export function GoogleSignInButton({
 }) {
   if (!googleOAuthEnabled()) return null;
   return (
-    <div className={disabled ? "google-signin disabled" : "google-signin"}>
+    <div className={disabled ? `${a.google} ${a.googleDisabled}` : a.google}>
       <GoogleLogin
         onSuccess={(response) => {
           if (response.credential) onToken(response.credential);

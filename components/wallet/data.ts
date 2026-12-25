@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, readApiCache } from "../../lib/api";
+import { errorMessage } from "../../lib/errors";
 import {
   Account,
   DEFAULT_SETTINGS,
@@ -12,8 +13,8 @@ import {
   WalletSettings,
 } from "../../lib/wallet";
 
-export const errorText = (cause: unknown, fallback: string) =>
-  cause instanceof Error && cause.message ? cause.message : fallback;
+/** @see errorMessage in lib/errors.ts; kept so wallet call sites need no change. */
+export const errorText = errorMessage;
 
 /** JSON write with an Idempotency-Key so retries of creates are safe. */
 export function walletWrite<T>(

@@ -96,3 +96,8 @@ export function toLoadFailure(cause: unknown, fallback: string): LoadFailure {
     kind: isMissingStatus(status) ? "missing" : "retry",
   };
 }
+
+/** The message of a thrown Error, or `fallback` when there is none to show. */
+export function errorMessage(cause: unknown, fallback: string): string {
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}

@@ -46,7 +46,7 @@ export function Segmented<T extends string | boolean>({
   );
   return (
     <div
-      className={`segmented ${className}`.trim()}
+      className={className}
       role="radiogroup"
       aria-label={label}
       ref={roving.ref}
@@ -59,7 +59,7 @@ export function Segmented<T extends string | boolean>({
           role="radio"
           aria-checked={value === o.value}
           tabIndex={value === o.value ? 0 : -1}
-          className={value === o.value ? "active" : ""}
+          data-active={value === o.value || undefined}
           onClick={() => onChange(o.value)}
         >
           {o.label}

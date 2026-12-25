@@ -1,0 +1,20 @@
+.time {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  white-space: nowrap;
+}
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  margin: 0;
+}
+.details dt {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.details dd {
+  margin: 0;
+  font: var(--ui-body-strong);
+  overflow-wrap: anywhere;
+}

@@ -1,24 +1,34 @@
 "use client";
-import { useState } from "react";
-import { usePageData } from "../../components/usePageData";
 import { DollarOutlined, UnorderedListOutlined } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { useState } from "react";
+import { PageTitle } from "../../components/shell/AppShell";
 import {
-  Empty,
+  Amount,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Panel,
-  PanelTitle,
-  Modal,
-} from "../../components/UI";
+  IconTile,
+  List,
+  ListRow,
+  PageHeader,
+  SkeletonRows,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
 import { apiFetch } from "../../lib/api";
-import { Event, Group, labelize, money } from "../../lib/types";
-import { plural } from "../../lib/format";
 import { formatDate, formatDateTime } from "../../lib/dates";
+import { plural } from "../../lib/format";
+import { type Event, type Group, labelize, money } from "../../lib/types";
+import s from "./page.module.css";
+
+const titleOf = (e: Event) =>
+  typeof e.payload?.description === "string"
+    ? e.payload.description
+    : labelize(e.type);
+
 export default function Activity() {
   const [selected, setSelected] = useState<Event>();
-  const [error, setError] = useState("");
   const {
     data: feed,
     loading,
@@ -37,110 +47,111 @@ export default function Activity() {
   );
   const data = feed?.events ?? [];
   const groups = feed?.groups ?? [];
+  const groupName = (e: Event) =>
+    groups.find((group) => group.id === e.group_id)?.name ||
+    (e.group_id ? "Group unavailable" : "Personal activity");
   return (
-    <AppShell
-      title="Activity"
-      eyebrow="YOUR HISTORY"
-      description="A chronological record of every shared-money change."
-    >
+    <>
+      <PageTitle title="Activity" />
+      <PageHeader
+        title="Activity"
+        description={
+          loading
+            ? "Every shared-money change, newest first"
+            : plural(data.length, "recent event")
+        }
+      />
       {loading ? (
-        <Loading />
+        <Card flush>
+          <SkeletonRows count={6} />
+        </Card>
       ) : failure ? (
-        <LoadError
-          failure={failure}
-          retry={load}
-          backHref="/overview"
-          backLabel="Back to Home"
-        />
-      ) : (
-        <Panel>
-          <PanelTitle
-            title="All activity"
-            meta={`${plural(data.length, "recent event")}`}
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? load : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/overview", label: "Back to Home" }
+                : undefined
+            }
           />
-          {error && <ErrorState message={error} retry={load} />}
-          <div className="timeline">
+        </Card>
+      ) : data.length ? (
+        <Card flush>
+          <List aria-label="All activity">
             {data.map((e) => (
-              <button
-                className="activity-row"
-                key={e.id}
-                onClick={() => setSelected(e)}
-              >
-                <span>
-                  <DollarOutlined />
-                </span>
-                <div>
-                  <h3>
-                    {typeof e.payload?.description === "string"
-                      ? e.payload.description
-                      : labelize(e.type)}
-                  </h3>
-                  <p>{activityMeta(e)}</p>
-                </div>
-                <time>{formatDateTime(e.created_at)}</time>
-              </button>
+              <li key={e.id}>
+                <ListRow
+                  onClick={() => setSelected(e)}
+                  selected={selected?.id === e.id}
+                  leading={<IconTile icon={<DollarOutlined />} />}
+                  title={titleOf(e)}
+                  meta={activityMeta(e)}
+                  trailing={
+                    <time className={s.time} dateTime={e.created_at}>
+                      {formatDateTime(e.created_at)}
+                    </time>
+                  }
+                  chevron
+                />
+              </li>
             ))}
-          </div>
-          {!data.length && (
-            <Empty
-              icon={<UnorderedListOutlined />}
-              text="Your expenses, settlements, comments, and group changes will appear here."
-            />
-          )}
-        </Panel>
+          </List>
+        </Card>
+      ) : (
+        <Card>
+          <EmptyState
+            icon={<UnorderedListOutlined />}
+            title="No activity yet"
+            text="Your expenses, settlements, comments, and group changes will appear here."
+          />
+        </Card>
       )}
       {selected && (
-        <Modal
-          title={
-            typeof selected.payload?.description === "string"
-              ? selected.payload.description
-              : labelize(selected.type)
-          }
-          subtitle="Activity details"
+        <Dialog
+          title={titleOf(selected)}
+          description="Activity details"
           onClose={() => setSelected(undefined)}
+          actions={
+            <Button full onClick={() => setSelected(undefined)}>
+              Close
+            </Button>
+          }
         >
-          <div className="detail-list">
-            <div>
-              <span>When</span>
-              <strong>{formatDateTime(selected.created_at)}</strong>
-            </div>
-            <div>
-              <span>Type</span>
-              <strong>{labelize(selected.type)}</strong>
-            </div>
-            <div>
-              <span>Group</span>
-              <strong>
-                {groups.find((group) => group.id === selected.group_id)?.name ||
-                  (selected.group_id
-                    ? "Group unavailable"
-                    : "Personal activity")}
-              </strong>
-            </div>
+          <dl className={s.details}>
+            <dt>When</dt>
+            <dd>{formatDateTime(selected.created_at)}</dd>
+            <dt>Type</dt>
+            <dd>{labelize(selected.type)}</dd>
+            <dt>Group</dt>
+            <dd>{groupName(selected)}</dd>
             {typeof selected.payload?.amount === "number" && (
-              <div>
-                <span>Amount</span>
-                <strong>
-                  {money(
-                    selected.payload.amount,
-                    typeof selected.payload.currency === "string"
-                      ? selected.payload.currency
-                      : "NPR",
-                  )}
-                </strong>
-              </div>
+              <>
+                <dt>Amount</dt>
+                <dd>
+                  <Amount
+                    minor={selected.payload.amount}
+                    currency={
+                      typeof selected.payload.currency === "string"
+                        ? selected.payload.currency
+                        : "NPR"
+                    }
+                  />
+                </dd>
+              </>
             )}
             {typeof selected.payload?.notes === "string" &&
               selected.payload.notes && (
-                <div>
-                  <span>Notes</span>
-                  <strong>{selected.payload.notes}</strong>
-                </div>
+                <>
+                  <dt>Notes</dt>
+                  <dd>{selected.payload.notes}</dd>
+                </>
               )}
-          </div>
-        </Modal>
+          </dl>
+        </Dialog>
       )}
-    </AppShell>
+    </>
   );
 }
 

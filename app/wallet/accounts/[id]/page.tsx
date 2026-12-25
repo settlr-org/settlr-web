@@ -1,30 +1,44 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "../../../../components/HoverLink";
 import { useParams, useRouter } from "next/navigation";
 import {
-  ArrowLeftOutlined,
   DeleteOutlined,
   EditOutlined,
+  EllipsisOutlined,
   PlusOutlined,
   SwapOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../../components/AppShell";
-import { ScaledAmount } from "../../../../components/wallet/WalletSummary";
-import { ErrorState, LoadError, Loading } from "../../../../components/UI";
+import { PageTitle } from "../../../../components/shell/AppShell";
+import {
+  Amount,
+  Card,
+  Button,
+  ErrorState,
+  Grid,
+  IconButton,
+  InlineError,
+  Menu,
+  PageHeader,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  useLink,
+  useToast,
+} from "../../../../components/ui";
+import { usePageData } from "../../../../components/usePageData";
 import { apiFetch } from "../../../../lib/api";
 import {
   Account,
   AccountSummary,
   buildLedgerQuery,
-  formatMoney,
   missingRatesText,
   Period,
   periodContaining,
   TxnType,
 } from "../../../../lib/wallet";
-import { errorText, useWalletRefs } from "../../../../components/wallet/data";
+import { useWalletRefs } from "../../../../components/wallet/data";
 import { PeriodSelector } from "../../../../components/wallet/PeriodSelector";
 import { HistoryPanel } from "../../../../components/wallet/HistoryPanel";
 import { TransactionEditor } from "../../../../components/wallet/TransactionEditor";
@@ -35,7 +49,7 @@ import {
 } from "../../../../components/wallet/AccountDialogs";
 import { ItemTile } from "../../../../components/wallet/icons";
 import { PlannedPanel } from "../../../../components/wallet/PlannedPanel";
-import { type LoadFailure, toLoadFailure } from "../../../../lib/errors";
+import s from "./page.module.css";
 
 type Dialog =
   | { kind: "edit" }
@@ -46,62 +60,45 @@ type Dialog =
 export default function AccountDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { refs, reload, error: refsError } = useWalletRefs();
-  const [account, setAccount] = useState<Account>();
-  const [summary, setSummary] = useState<AccountSummary>();
+  const toast = useToast();
+  const Link = useLink();
+  const { refs, reload, error: refsError, setError } = useWalletRefs();
   const [period, setPeriod] = useState<Period>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const [notice, setNotice] = useState("");
   const startDay = refs?.settings.month_start_day ?? 1;
 
   useEffect(() => {
     if (refs && !period) setPeriod(periodContaining(new Date(), startDay));
   }, [refs, period, startDay]);
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<Account>(`/api/v1/accounts/${id}`)
-      .then((a) => {
-        if (cancelled) return;
-        setAccount(a);
-        setLoadFailure(null);
-      })
-      .catch(
-        (cause) =>
-          !cancelled &&
-          setLoadFailure(toLoadFailure(cause, "Could not load this account.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [id, reloadKey]);
+  const accountQuery = usePageData(
+    () => apiFetch<Account>(`/api/v1/accounts/${id}`),
+    [id, reloadKey],
+    "Could not load this account.",
+  );
+  const account = accountQuery.data;
 
-  useEffect(() => {
-    if (!period) return;
-    let cancelled = false;
-    // Totals only: the entries list pages through /ledger below.
-    apiFetch<AccountSummary>(
-      `/api/v1/accounts/${id}/summary${buildLedgerQuery({ period, limit: 1 })}`,
-    )
-      .then((s) => !cancelled && setSummary(s))
-      .catch((cause) =>
-        setError(errorText(cause, "Could not load the summary.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [id, period, reloadKey]);
+  // Totals only: the entries list pages through /ledger below.
+  const summaryQuery = usePageData(
+    async () =>
+      period
+        ? apiFetch<AccountSummary>(
+            `/api/v1/accounts/${id}/summary${buildLedgerQuery({ period, limit: 1 })}`,
+          )
+        : undefined,
+    [id, period, reloadKey],
+    "Could not load the summary.",
+  );
+  const summary = summaryQuery.data;
 
   const refresh = useCallback(
     async (message?: string) => {
-      if (message) setNotice(message);
+      if (message) toast({ message });
       await reload();
       setReloadKey((k) => k + 1);
     },
-    [reload],
+    [reload, toast],
   );
 
   const hidden = refs?.settings.hide_balance ?? false;
@@ -112,232 +109,296 @@ export default function AccountDetail() {
       ...(summary?.missing_rates ?? []),
     ]),
   ];
+  const ready = Boolean(account && refs && period);
 
   return (
-    <AppShell
-      title={account?.name || "Account"}
-      eyebrow="WALLET ACCOUNT"
-      description={
-        account
-          ? `${account.currency}${account.include_in_balance ? "" : " · not in total balance"}${account.archived ? " · archived" : ""}`
-          : "Balance, flows and history for one account."
-      }
-      actions={
-        <button
-          className="button primary"
-          aria-label="Add transaction"
-          disabled={!account || !refs}
-          onClick={() => setDialog({ kind: "txn", type: "EXPENSE" })}
-        >
-          <PlusOutlined /> Add transaction
-        </button>
-      }
-    >
-      {loadFailure && !account ? (
-        <LoadError
-          failure={loadFailure}
-          retry={() => void refresh()}
-          backHref="/wallet"
-          backLabel="Back to wallet"
-        />
-      ) : !account || !refs || !period ? (
+    <>
+      <PageTitle title={account?.name || "Account"} />
+      <PageHeader
+        back={{ href: "/wallet", label: "Wallet" }}
+        eyebrow="Wallet account"
+        title={account?.name || "Account"}
+        description={
+          account
+            ? `${account.currency}${account.include_in_balance ? "" : " · not in total balance"}${account.archived ? " · archived" : ""}`
+            : "Balance, flows and history for one account."
+        }
+        actions={
+          <>
+            <Menu
+              label="Account actions"
+              items={[
+                {
+                  label: "Transfer",
+                  icon: <SwapOutlined />,
+                  onSelect: () => setDialog({ kind: "txn", type: "TRANSFER" }),
+                },
+                {
+                  label: "Set balance",
+                  onSelect: () => setDialog({ kind: "adjust" }),
+                },
+                {
+                  label: "Edit account",
+                  icon: <EditOutlined />,
+                  onSelect: () => setDialog({ kind: "edit" }),
+                },
+                "separator",
+                {
+                  label: "Delete account",
+                  icon: <DeleteOutlined />,
+                  danger: true,
+                  onSelect: () => setDialog({ kind: "delete" }),
+                },
+              ]}
+              trigger={({ open: _open, ...props }) => (
+                <IconButton
+                  label="More actions"
+                  icon={<EllipsisOutlined />}
+                  variant="secondary"
+                  disabled={!ready}
+                  {...props}
+                />
+              )}
+            />
+            <Button
+              variant="primary"
+              icon={<PlusOutlined />}
+              aria-label="Add transaction"
+              disabled={!ready}
+              onClick={() => setDialog({ kind: "txn", type: "EXPENSE" })}
+            >
+              Add transaction
+            </Button>
+          </>
+        }
+      >
+        {period && (
+          <PeriodSelector
+            period={period}
+            startDay={startDay}
+            onChange={setPeriod}
+          />
+        )}
+      </PageHeader>
+
+      {accountQuery.failure && !account ? (
+        <Card>
+          <ErrorState
+            message={accountQuery.failure.message}
+            retry={
+              accountQuery.failure.kind === "retry"
+                ? () => void refresh()
+                : undefined
+            }
+            back={
+              accountQuery.failure.kind === "missing"
+                ? { href: "/wallet", label: "Back to wallet" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : !ready ? (
         refsError ? (
-          <ErrorState message={refsError} retry={() => void reload()} />
+          <Card>
+            <ErrorState message={refsError} retry={() => void reload()} />
+          </Card>
         ) : (
-          <Loading />
+          <Stack gap={5}>
+            <Card hero>
+              <Stack gap={2}>
+                <Skeleton width="30%" height={14} />
+                <Skeleton width="55%" height={36} />
+              </Stack>
+            </Card>
+            <Card flush>
+              <SkeletonRows count={5} />
+            </Card>
+          </Stack>
         )
       ) : (
-        <>
-          <div className="detail-toolbar">
-            <Link href="/wallet" className="back-link">
-              <ArrowLeftOutlined /> Wallet
-            </Link>
-          </div>
-          {error && <ErrorState message={error} />}
-          {notice && (
-            <div className="success-banner" role="status">
-              {notice}
-            </div>
+        <Stack gap={5}>
+          {refsError && (
+            <InlineError message={refsError} onDismiss={() => setError("")} />
           )}
-          <div className="wallet-toolbar">
-            <PeriodSelector
-              period={period}
-              startDay={startDay}
-              onChange={setPeriod}
+          {summaryQuery.failure && !summary && (
+            <InlineError
+              message={summaryQuery.failure.message}
+              onDismiss={() => void summaryQuery.reload()}
             />
-            <div className="button-row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => setDialog({ kind: "txn", type: "TRANSFER" })}
-              >
-                <SwapOutlined /> Transfer
-              </button>
-              <button
-                type="button"
-                className="button"
-                onClick={() => setDialog({ kind: "adjust" })}
-              >
-                Set balance
-              </button>
-              <button
-                type="button"
-                className="button"
-                onClick={() => setDialog({ kind: "edit" })}
-              >
-                <EditOutlined /> Edit
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                onClick={() => setDialog({ kind: "delete" })}
-              >
-                <DeleteOutlined /> Delete
-              </button>
-            </div>
-          </div>
-          <section className="wallet-summary" aria-label="Account summary">
-            <article className="wallet-total">
-              <div className="wallet-total-head">
-                <span className="account-heading">
-                  <ItemTile
-                    icon={account.icon}
-                    color={account.color}
-                    size="sm"
-                  />
-                  Balance
-                </span>
-              </div>
-              <ScaledAmount
-                className={!hidden && account.balance < 0 ? "is-negative" : ""}
-                text={formatMoney(account.balance, currency, { hidden })}
+          )}
+          <Card hero as="section" aria-label="Account balance">
+            <Stack gap={2}>
+              <span className={s.heroHead}>
+                <ItemTile
+                  icon={account!.icon}
+                  color={account!.color}
+                  size="sm"
+                />
+                Balance
+              </span>
+              <Amount
+                minor={account!.balance}
+                currency={currency}
+                tone={!hidden && account!.balance < 0 ? "out" : "neutral"}
+                sign="auto"
+                size="display"
+                hidden={hidden}
               />
-              {account.balance_base != null &&
-                account.base_currency !== currency && (
-                  <p className="wallet-sub">
+              {account!.balance_base != null &&
+                account!.base_currency !== currency && (
+                  <p className={s.heroSub}>
                     ≈{" "}
-                    {formatMoney(account.balance_base, account.base_currency, {
-                      hidden,
-                    })}
+                    <Amount
+                      minor={account!.balance_base}
+                      currency={account!.base_currency}
+                      sign="auto"
+                      hidden={hidden}
+                    />
                   </p>
                 )}
               {missing.length > 0 && (
-                <p className="wallet-missing">
+                <p className={s.missing}>
                   <WarningOutlined aria-hidden="true" /> Incomplete: no rate for{" "}
                   {missingRatesText(missing)}.{" "}
                   <Link href="/settings#rates">Add a rate</Link>
                 </p>
               )}
-            </article>
-            <article className="wallet-stat">
-              <span>Income</span>
-              <ScaledAmount
-                className="amount-in"
-                text={
-                  summary
-                    ? formatMoney(summary.income, currency, {
-                        sign: "+",
-                        hidden: refs.settings.hide_income,
-                      })
-                    : "…"
+            </Stack>
+          </Card>
+          <Grid min="200px" gap={3}>
+            <Card as="section" aria-label="Income this period">
+              <Stat
+                label="Income"
+                value={
+                  summary ? (
+                    <Amount
+                      minor={summary.income}
+                      currency={currency}
+                      tone="in"
+                      sign="always"
+                      size="title"
+                      hidden={refs!.settings.hide_income}
+                    />
+                  ) : summaryQuery.failure ? (
+                    <span aria-label="Unavailable">—</span>
+                  ) : (
+                    <Skeleton width={140} height={28} />
+                  )
+                }
+                hint={
+                  summary && (
+                    <>
+                      All money in{" "}
+                      <Amount minor={summary.inflow} currency={currency} />
+                    </>
+                  )
                 }
               />
-              {summary && (
-                <small>
-                  All money in {formatMoney(summary.inflow, currency)}
-                </small>
-              )}
-            </article>
-            <article className="wallet-stat">
-              <span>Expense</span>
-              <ScaledAmount
-                className="amount-out"
-                text={
-                  summary
-                    ? formatMoney(summary.expense, currency, { sign: "-" })
-                    : "…"
+            </Card>
+            <Card as="section" aria-label="Expense this period">
+              <Stat
+                label="Expense"
+                value={
+                  summary ? (
+                    <Amount
+                      minor={-Math.abs(summary.expense)}
+                      currency={currency}
+                      tone="out"
+                      sign="always"
+                      size="title"
+                    />
+                  ) : summaryQuery.failure ? (
+                    <span aria-label="Unavailable">—</span>
+                  ) : (
+                    <Skeleton width={140} height={28} />
+                  )
+                }
+                hint={
+                  summary && (
+                    <>
+                      All money out{" "}
+                      <Amount minor={summary.outflow} currency={currency} />
+                    </>
+                  )
                 }
               />
-              {summary && (
-                <small>
-                  All money out {formatMoney(summary.outflow, currency)}
-                </small>
-              )}
-            </article>
-          </section>
+            </Card>
+          </Grid>
           <PlannedPanel
-            scope={{ accounts: [account.id] }}
+            scope={{ accounts: [account!.id] }}
             hideWhenEmpty
             upcoming={summary?.upcoming}
             overdue={summary?.overdue}
-            periodEnd={period.to}
-            accounts={refs.accounts}
-            categories={refs.categories}
-            tags={refs.tags}
-            baseCurrency={account.base_currency}
+            periodEnd={period!.to}
+            accounts={refs!.accounts}
+            categories={refs!.categories}
+            tags={refs!.tags}
+            baseCurrency={account!.base_currency}
             onChanged={(message) => void refresh(message)}
           />
           <HistoryPanel
             title="Entries"
-            accounts={refs.accounts}
-            categories={refs.categories}
-            tags={refs.tags}
-            period={period}
-            accountId={account.id}
+            accounts={refs!.accounts}
+            categories={refs!.categories}
+            tags={refs!.tags}
+            period={period!}
+            accountId={account!.id}
             reloadKey={reloadKey}
             onOpen={(entry) => setDialog({ kind: "txn", id: entry.id })}
           />
-          {dialog?.kind === "txn" && (
-            <TransactionEditor
-              key={dialog.id ?? "new"}
-              transactionId={dialog.id}
-              initialType={dialog.type}
-              initialAccountId={account.id}
-              accounts={refs.accounts}
-              categories={refs.categories}
-              tags={refs.tags}
-              baseCurrency={account.base_currency}
-              onClose={() => setDialog(null)}
-              onSaved={(message) => {
-                setDialog(null);
-                void refresh(message);
-              }}
-            />
-          )}
-          {dialog?.kind === "edit" && (
-            <AccountFormModal
-              account={account}
-              count={refs.accounts.length}
-              baseCurrency={account.base_currency}
-              onClose={() => setDialog(null)}
-              onSaved={() => {
-                setDialog(null);
-                void refresh("Account saved.");
-              }}
-            />
-          )}
-          {dialog?.kind === "adjust" && (
-            <AdjustBalanceModal
-              account={account}
-              onClose={() => setDialog(null)}
-              onSaved={() => {
-                setDialog(null);
-                void refresh("Balance updated.");
-              }}
-            />
-          )}
-          {dialog?.kind === "delete" && (
-            <DeleteAccountModal
-              account={account}
-              onClose={() => setDialog(null)}
-              onDeleted={() => {
-                setDialog(null);
-                router.replace("/wallet");
-              }}
-            />
-          )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+
+      {ready && dialog?.kind === "txn" && (
+        <TransactionEditor
+          key={dialog.id ?? "new"}
+          transactionId={dialog.id}
+          initialType={dialog.type}
+          initialAccountId={account!.id}
+          accounts={refs!.accounts}
+          categories={refs!.categories}
+          tags={refs!.tags}
+          baseCurrency={account!.base_currency}
+          onClose={() => setDialog(null)}
+          onSaved={(message) => {
+            setDialog(null);
+            void refresh(message);
+          }}
+        />
+      )}
+      {ready && dialog?.kind === "edit" && (
+        <AccountFormModal
+          account={account}
+          count={refs!.accounts.length}
+          baseCurrency={account!.base_currency}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            void refresh("Account saved.");
+          }}
+        />
+      )}
+      {ready && dialog?.kind === "adjust" && (
+        <AdjustBalanceModal
+          account={account!}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            void refresh("Balance updated.");
+          }}
+        />
+      )}
+      {ready && dialog?.kind === "delete" && (
+        <DeleteAccountModal
+          account={account!}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            setDialog(null);
+            toast({ message: `Account “${account!.name}” deleted.` });
+            router.replace("/wallet");
+          }}
+        />
+      )}
+    </>
   );
 }

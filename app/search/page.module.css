@@ -1,0 +1,32 @@
+.form {
+  display: flex;
+  gap: var(--ui-space-3);
+  align-items: flex-end;
+}
+.form > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.count {
+  margin: var(--ui-space-4) 0 0;
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.cover {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-surface-muted);
+  color: var(--ui-muted-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph-md);
+}
+@media (max-width: 600px) {
+  .form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

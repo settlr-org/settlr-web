@@ -1,18 +1,18 @@
 "use client";
-import Link from "../HoverLink";
 import {
   EyeInvisibleOutlined,
   EyeOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
+import { Amount, Card, Grid, IconButton, Skeleton, Stat, useLink } from "../ui";
 import {
   amountScale,
-  formatMoney,
   missingRatesText,
   Overview,
   WalletSettings,
 } from "../../lib/wallet";
 import { formatDate } from "../../lib/dates";
+import s from "./wallet.module.css";
 
 /** Last day of a period whose `to` is exclusive, e.g. "31 Oct". */
 const projectedBy = (to: string) => {
@@ -29,7 +29,10 @@ export function ScaledAmount({
   className?: string;
 }) {
   return (
-    <strong className={className} data-amount-scale={amountScale(text)}>
+    <strong
+      className={[s.scaled, className].filter(Boolean).join(" ")}
+      data-amount-scale={amountScale(text)}
+    >
       {text}
     </strong>
   );
@@ -49,84 +52,115 @@ export function WalletSummary({
   accountCount: number;
   onToggleHidden: () => void;
   showProjected?: boolean;
-  /** Totals failed to load: show a dash instead of a loading ellipsis. */
+  /** Totals failed to load: show a dash instead of a loading skeleton. */
   unavailable?: boolean;
 }) {
-  const placeholder = unavailable ? "—" : "…";
+  const Link = useLink();
   const currency = overview?.currency || "NPR";
   const hidden = settings.hide_balance;
   const missing = overview?.missing_rates ?? [];
+  const placeholder = unavailable ? (
+    <span aria-label="Unavailable">—</span>
+  ) : (
+    <Skeleton width={140} height={28} />
+  );
   return (
-    <section className="wallet-summary" aria-label="Wallet summary">
-      <article className="wallet-total">
-        <div className="wallet-total-head">
-          <span>
-            Total balance · {accountCount}{" "}
-            {accountCount === 1 ? "account" : "accounts"}
-          </span>
-          <button
-            type="button"
-            className="ghost-icon"
-            aria-pressed={hidden}
-            aria-label={hidden ? "Show balance" : "Hide balance"}
-            title={hidden ? "Show balance" : "Hide balance"}
-            onClick={onToggleHidden}
-          >
-            {hidden ? <EyeInvisibleOutlined /> : <EyeOutlined />}
-          </button>
-        </div>
-        <ScaledAmount
-          className={
-            !hidden && (overview?.balance ?? 0) < 0 ? "is-negative" : ""
+    <Grid min="200px" gap={3}>
+      <Card as="section" aria-label="Wallet summary">
+        <Stat
+          label={
+            <span className={s.statHead}>
+              <span>
+                Total balance · {accountCount}{" "}
+                {accountCount === 1 ? "account" : "accounts"}
+              </span>
+              <IconButton
+                size="sm"
+                label={hidden ? "Show balance" : "Hide balance"}
+                icon={hidden ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                aria-pressed={hidden}
+                onClick={onToggleHidden}
+              />
+            </span>
           }
-          text={
-            overview
-              ? formatMoney(overview.balance, currency, { hidden })
-              : placeholder
+          value={
+            overview ? (
+              <Amount
+                minor={overview.balance}
+                currency={currency}
+                tone={!hidden && overview.balance < 0 ? "out" : "neutral"}
+                sign="auto"
+                size="title"
+                hidden={hidden}
+              />
+            ) : (
+              placeholder
+            )
           }
-        />
-        {showProjected &&
-          overview?.projected_balance != null &&
-          overview.projected_balance !== overview.balance && (
-            <p className="wallet-sub">
-              Projected{" "}
-              {formatMoney(overview.projected_balance, currency, { hidden })} by{" "}
-              {projectedBy(overview.to)} · after planned payments
-            </p>
-          )}
-        {missing.length > 0 && (
-          <p className="wallet-missing">
-            <WarningOutlined aria-hidden="true" /> Some amounts are left out: no
-            rate for {missingRatesText(missing)}.{" "}
-            <Link href="/settings#rates">Add a rate</Link>
-          </p>
-        )}
-      </article>
-      <article className="wallet-stat">
-        <span>Income</span>
-        <ScaledAmount
-          className="amount-in"
-          text={
-            overview
-              ? formatMoney(overview.income, currency, {
-                  sign: "+",
-                  hidden: settings.hide_income,
-                })
-              : placeholder
-          }
-        />
-      </article>
-      <article className="wallet-stat">
-        <span>Spent · incl. group shares</span>
-        <ScaledAmount
-          className="amount-out"
-          text={
-            overview
-              ? formatMoney(overview.expense, currency, { sign: "-" })
-              : placeholder
+          hint={
+            <>
+              {showProjected &&
+                overview?.projected_balance != null &&
+                overview.projected_balance !== overview.balance && (
+                  <span>
+                    Projected{" "}
+                    <Amount
+                      minor={overview.projected_balance}
+                      currency={currency}
+                      sign="auto"
+                      hidden={hidden}
+                    />{" "}
+                    by {projectedBy(overview.to)} · after planned payments
+                  </span>
+                )}
+              {missing.length > 0 && (
+                <span className={s.missing}>
+                  <WarningOutlined aria-hidden="true" /> Some amounts are left
+                  out: no rate for {missingRatesText(missing)}.{" "}
+                  <Link href="/settings#rates">Add a rate</Link>
+                </span>
+              )}
+            </>
           }
         />
-      </article>
-    </section>
+      </Card>
+      <Card as="section" aria-label="Income this period">
+        <Stat
+          label="Income"
+          value={
+            overview ? (
+              <Amount
+                minor={overview.income}
+                currency={currency}
+                tone="in"
+                sign="always"
+                size="title"
+                hidden={settings.hide_income}
+              />
+            ) : (
+              placeholder
+            )
+          }
+        />
+      </Card>
+      <Card as="section" aria-label="Spent this period">
+        <Stat
+          label="Spent · incl. group shares"
+          value={
+            overview ? (
+              <Amount
+                minor={-Math.abs(overview.expense)}
+                currency={currency}
+                tone="out"
+                sign="always"
+                size="title"
+              />
+            ) : (
+              placeholder
+            )
+          }
+        />
+      </Card>
+    </Grid>
   );
 }

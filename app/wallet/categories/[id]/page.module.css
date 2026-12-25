@@ -1,0 +1,10 @@
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--st-warning);
+}
+.loadMore {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-top: 1px solid var(--st-divider);
+}

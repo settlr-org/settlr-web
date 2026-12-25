@@ -1,0 +1,179 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--st-scrim);
+  z-index: 40;
+  animation: fade var(--ui-motion) var(--ui-ease);
+}
+.sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(480px, 100vw);
+  background: var(--st-surface);
+  box-shadow: var(--ui-shadow-strong);
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  animation: slideIn var(--ui-motion-slow) var(--ui-ease);
+}
+.sheetWide {
+  width: min(680px, 100vw);
+}
+.sheetHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-5) var(--ui-space-5) var(--ui-space-3);
+}
+.sheetTitle {
+  font: var(--ui-title);
+  margin: 0;
+}
+.sheetDescription {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  margin: var(--ui-space-1) 0 0;
+}
+.sheetBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--ui-space-2) var(--ui-space-5) var(--ui-space-5);
+}
+.sheetFoot {
+  padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-5);
+  border-top: 1px solid var(--st-divider);
+  background: var(--st-surface);
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  background: var(--st-surface);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-strong);
+  z-index: 41;
+  padding: var(--ui-space-5);
+  animation: pop var(--ui-motion-slow) var(--ui-ease);
+}
+.dialog .sheetHead {
+  padding: 0 0 var(--ui-space-3);
+}
+.dialog .sheetBody {
+  padding: 0;
+  overflow: visible;
+}
+.dialog .sheetFoot {
+  padding: var(--ui-space-4) 0 0;
+  border: 0;
+}
+.sheetHeadText {
+  flex: 1;
+  min-width: 0;
+}
+/* The confirm dialog: two equal buttons, an optional "type to confirm" field. */
+.confirmActions {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+.confirmLabel {
+  display: block;
+  font: var(--ui-meta);
+}
+.confirmInput {
+  margin-top: var(--ui-space-2);
+}
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  z-index: 50;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-radius: var(--ui-radius-md);
+  background: var(--st-band);
+  color: var(--st-band-text);
+  box-shadow: var(--ui-shadow-strong);
+  font: var(--ui-meta);
+  pointer-events: auto;
+  animation: rise var(--ui-motion-slow) var(--ui-ease);
+}
+.toastNegative {
+  background: var(--st-negative);
+  color: var(--st-on-brand);
+}
+.toastAction {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: var(--ui-meta-strong);
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 24px;
+}
+@media (max-width: 767px) {
+  .sheet,
+  .sheetWide {
+    top: auto;
+    width: 100vw;
+    max-height: 92vh;
+    border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
+    animation: slideUp var(--ui-motion-slow) var(--ui-ease);
+  }
+  .sheetHead::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--st-border-strong);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slideIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes slideUp {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.98);
+    opacity: 0;
+  }
+}

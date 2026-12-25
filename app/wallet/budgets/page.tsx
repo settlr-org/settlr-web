@@ -1,7 +1,5 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { usePageData } from "../../../components/usePageData";
-import Link from "../../../components/HoverLink";
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -10,17 +8,30 @@ import {
   PlusOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
+import { PageTitle } from "../../../components/shell/AppShell";
+import HoverLink from "../../../components/HoverLink";
 import {
-  Empty,
+  Amount,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  Panel,
-  PanelTitle,
-} from "../../../components/UI";
+  Grid,
+  IconButton,
+  InlineError,
+  PageHeader,
+  Progress,
+  Section,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  useToast,
+} from "../../../components/ui";
+import { usePageData } from "../../../components/usePageData";
 import { apiFetch } from "../../../lib/api";
 import {
-  formatMoney,
   missingRatesText,
   moveItem,
   Period,
@@ -43,14 +54,16 @@ import {
 import { PeriodSelector } from "../../../components/wallet/PeriodSelector";
 import { PlanTabs } from "../../../components/wallet/PlanTabs";
 import { BudgetFormModal } from "../../../components/wallet/BudgetForm";
+import s from "./page.module.css";
 
 export default function BudgetsPage() {
+  const toast = useToast();
   const { refs, error: refsError, reload } = useWalletRefs();
   const [period, setPeriod] = useState<Period>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<Budget | "new" | null>(null);
   const [reordering, setReordering] = useState<Budget[] | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
   const startDay = refs?.settings.month_start_day ?? 1;
 
   useEffect(() => {
@@ -72,15 +85,16 @@ export default function BudgetsPage() {
 
   const refresh = useCallback(
     (message?: string) => {
-      if (message) setNotice(message);
+      if (message) toast({ message });
       setError("");
       void reloadBudgets();
     },
-    [reloadBudgets],
+    [reloadBudgets, toast],
   );
 
   const saveOrder = async () => {
     if (!reordering) return;
+    setSavingOrder(true);
     try {
       await walletWrite("/api/v1/budgets/reorder", "POST", {
         ids: reordering.map((b) => b.id),
@@ -89,6 +103,8 @@ export default function BudgetsPage() {
       refresh("Budget order saved.");
     } catch (cause) {
       setError(errorText(cause, "Could not save the order."));
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -105,267 +121,342 @@ export default function BudgetsPage() {
   const totalOver = overBudgets.length > 0;
   const remainingDays =
     period && period.from <= now ? daysLeft(period.to, now) : null;
+  const ready = Boolean(refs && period);
 
   return (
-    <AppShell
-      title="Budgets"
-      eyebrow="WALLET · PLAN"
-      description="Spending limits per period — your share of group expenses counts."
-      actions={
-        <button
-          className="button primary"
-          disabled={!refs}
-          onClick={() => setEditing("new")}
-        >
-          <PlusOutlined /> New budget
-        </button>
-      }
-    >
-      <PlanTabs />
-      {!refs || !period ? (
+    <>
+      <PageTitle title="Budgets" />
+      <PageHeader
+        title="Budgets"
+        description="Spending limits per period — your share of group expenses counts."
+        back={{ href: "/wallet", label: "Wallet" }}
+        actions={
+          <Button
+            variant="primary"
+            icon={<PlusOutlined />}
+            disabled={!refs}
+            onClick={() => setEditing("new")}
+            data-testid="budgets-create"
+          >
+            New budget
+          </Button>
+        }
+      >
+        <PlanTabs className={s.tabs} />
+      </PageHeader>
+
+      {!ready ? (
         refsError ? (
-          <ErrorState message={refsError} retry={() => void reload()} />
+          <Card>
+            <ErrorState message={refsError} retry={() => void reload()} />
+          </Card>
         ) : (
-          <Loading />
+          <Card flush>
+            <SkeletonRows count={3} />
+          </Card>
         )
       ) : (
-        <>
-          {(error || failure) && (
-            <ErrorState
-              message={error || failure?.message || ""}
-              retry={() => refresh()}
-            />
-          )}
-          {notice && (
-            <div className="success-banner" role="status">
-              {notice}
-            </div>
-          )}
-          <div className="wallet-toolbar">
+        <Stack gap={5}>
+          <div className={s.toolbar}>
             <PeriodSelector
-              period={period}
+              period={period!}
               startDay={startDay}
               onChange={setPeriod}
             />
+            {!reordering && (list?.data.length ?? 0) > 1 && (
+              <Button onClick={() => setReordering(list!.data)}>Reorder</Button>
+            )}
           </div>
-          <section className="wallet-summary" aria-label="Budget totals">
-            <article className="wallet-total">
-              <div className="wallet-total-head">
-                <span>
-                  {totalOver
-                    ? `${overBudgets.length} of ${list?.data.length ?? 0} over budget`
-                    : "Left to spend"}
-                  {remainingDays !== null && remainingDays > 0
-                    ? ` · ${remainingDays} ${remainingDays === 1 ? "day" : "days"} to go`
-                    : ""}
-                </span>
-              </div>
-              <strong className={totalOver ? "amount-out" : undefined}>
-                {list
-                  ? totalOver
-                    ? `${formatMoney(overBy, currency)} over`
-                    : formatMoney(Math.max(list.total_remaining, 0), currency)
-                  : "…"}
-              </strong>
-              {(list?.missing_rates ?? []).length > 0 && (
-                <p className="wallet-missing">
-                  <WarningOutlined aria-hidden="true" /> Some spending is left
-                  out: no rate for {missingRatesText(list?.missing_rates)}.{" "}
-                  <Link href="/settings#rates">Add a rate</Link>
-                </p>
-              )}
-            </article>
-            <article className="wallet-stat">
-              <span>Budgeted</span>
-              <strong>
-                {list ? formatMoney(list.total_amount, currency) : "…"}
-              </strong>
-            </article>
-            <article className="wallet-stat">
-              <span>Spent · incl. group shares</span>
-              <strong className={totalOver ? "amount-out" : undefined}>
-                {list ? formatMoney(list.total_spent, currency) : "…"}
-              </strong>
-            </article>
-          </section>
-          <Panel className="budgets-panel">
-            <PanelTitle
-              title="Your budgets"
-              meta="Expenses in the period. Transfers, loans and balance adjustments never count."
-              action={
-                !reordering &&
-                (list?.data.length ?? 0) > 1 && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => setReordering(list!.data)}
-                  >
-                    Reorder
-                  </button>
-                )
-              }
-            />
-            {!list ? (
-              <p className="muted-copy history-status">Loading budgets…</p>
-            ) : budgets.length ? (
-              <ul className="budget-list">
-                {budgets.map((b, index) => {
-                  const progress = budgetProgress(b);
-                  const cats = b.category_ids
-                    .map((id) => categoriesById[id])
-                    .filter(Boolean);
-                  const accts = b.account_ids
-                    .map((id) => accountsById[id])
-                    .filter(Boolean);
-                  return (
-                    <li
-                      key={b.id}
-                      className={`budget-card is-${progress.state}`}
-                    >
-                      <div className="budget-head">
-                        <h3>{b.name}</h3>
-                        <span className="budget-figures">
-                          <span className={progress.over ? "amount-out" : ""}>
-                            {formatMoney(b.spent, b.currency)}
-                          </span>{" "}
-                          / {formatMoney(b.amount, b.currency)}
-                        </span>
-                      </div>
-                      <div
-                        className="meter"
-                        role="progressbar"
-                        aria-label={`${b.name}: ${progress.percent}% of the budget spent`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.min(progress.percent, 100)}
-                        aria-valuetext={`${progress.percent}% spent`}
-                      >
-                        <i style={{ width: `${progress.width}%` }} />
-                      </div>
-                      <p className="budget-note">
-                        {progress.over
-                          ? `${formatMoney(progress.left, b.currency)} over`
-                          : `${formatMoney(progress.left, b.currency)} left`}
-                        {" · "}
-                        {progress.percent}% used
-                        {(b.missing_rates ?? []).length > 0 && (
-                          <span className="missing-icon">
-                            {" · "}
-                            <WarningOutlined aria-hidden="true" /> no rate for{" "}
-                            {missingRatesText(b.missing_rates)}
-                          </span>
-                        )}
-                      </p>
-                      <div className="budget-foot">
-                        <div className="budget-chips">
-                          {cats.length ? (
-                            cats.map((c) => (
-                              <span key={c.id} className="tag-badge">
-                                {c.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="tag-badge">All categories</span>
-                          )}
-                          {accts.length ? (
-                            accts.map((a) => (
-                              <span key={a.id} className="group-badge">
-                                {a.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="group-badge">All accounts</span>
-                          )}
-                        </div>
-                        {reordering ? (
-                          <span className="reorder-buttons">
-                            <button
-                              type="button"
-                              className="icon-button"
-                              aria-label={`Move ${b.name} up`}
-                              disabled={index === 0}
-                              onClick={() =>
-                                setReordering(moveItem(reordering, index, -1))
-                              }
-                            >
-                              <ArrowUpOutlined />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-button"
-                              aria-label={`Move ${b.name} down`}
-                              disabled={index === reordering.length - 1}
-                              onClick={() =>
-                                setReordering(moveItem(reordering, index, 1))
-                              }
-                            >
-                              <ArrowDownOutlined />
-                            </button>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="button"
-                            aria-label={`Edit ${b.name}`}
-                            onClick={() => setEditing(b)}
-                          >
-                            <EditOutlined /> Edit
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <Empty
-                icon={<FundOutlined />}
-                title="No budgets yet"
-                text="Set a limit for food, travel or everything, and see how much is left this period."
-                action={
-                  <button
-                    className="button primary"
-                    onClick={() => setEditing("new")}
-                  >
-                    <PlusOutlined /> New budget
-                  </button>
+
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
+          )}
+
+          {failure && !list ? (
+            <Card>
+              <ErrorState
+                message={failure.message}
+                retry={failure.kind === "retry" ? () => refresh() : undefined}
+                back={
+                  failure.kind === "missing"
+                    ? { href: "/wallet", label: "Back to wallet" }
+                    : undefined
                 }
               />
-            )}
-            {reordering && (
-              <div className="button-row panel-footer">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => setReordering(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  onClick={() => void saveOrder()}
-                >
-                  Save order
-                </button>
-              </div>
-            )}
-          </Panel>
-          {editing && (
-            <BudgetFormModal
-              budget={editing === "new" ? undefined : editing}
-              accounts={refs.accounts}
-              categories={refs.categories}
-              baseCurrency={currency}
-              onClose={() => setEditing(null)}
-              onSaved={(message) => {
-                setEditing(null);
-                refresh(message);
-              }}
-            />
+            </Card>
+          ) : (
+            <>
+              {failure && (
+                <InlineError
+                  message={failure.message}
+                  onDismiss={() => refresh()}
+                />
+              )}
+              <Grid min="200px">
+                <Card>
+                  <Stat
+                    label={
+                      (totalOver
+                        ? `${overBudgets.length} of ${list?.data.length ?? 0} over budget`
+                        : "Left to spend") +
+                      (remainingDays !== null && remainingDays > 0
+                        ? ` · ${remainingDays} ${remainingDays === 1 ? "day" : "days"} to go`
+                        : "")
+                    }
+                    value={
+                      list ? (
+                        totalOver ? (
+                          <>
+                            <Amount
+                              minor={overBy}
+                              currency={currency}
+                              tone="out"
+                            />{" "}
+                            over
+                          </>
+                        ) : (
+                          <Amount
+                            minor={Math.max(list.total_remaining, 0)}
+                            currency={currency}
+                          />
+                        )
+                      ) : (
+                        <Skeleton width={120} height={28} />
+                      )
+                    }
+                  />
+                </Card>
+                <Card>
+                  <Stat
+                    label="Budgeted"
+                    value={
+                      list ? (
+                        <Amount minor={list.total_amount} currency={currency} />
+                      ) : (
+                        <Skeleton width={120} height={28} />
+                      )
+                    }
+                  />
+                </Card>
+                <Card>
+                  <Stat
+                    label="Spent · incl. group shares"
+                    value={
+                      list ? (
+                        <Amount
+                          minor={list.total_spent}
+                          currency={currency}
+                          tone={totalOver ? "out" : "neutral"}
+                        />
+                      ) : (
+                        <Skeleton width={120} height={28} />
+                      )
+                    }
+                  />
+                </Card>
+              </Grid>
+              {(list?.missing_rates ?? []).length > 0 && (
+                <p className={s.note}>
+                  <WarningOutlined aria-hidden="true" />
+                  <span>
+                    Some spending is left out: no rate for{" "}
+                    {missingRatesText(list?.missing_rates)}.{" "}
+                    <HoverLink href="/settings#rates">Add a rate</HoverLink>
+                  </span>
+                </p>
+              )}
+
+              <Section
+                title="Your budgets"
+                meta="Expenses in the period. Transfers, loans and balance adjustments never count."
+              >
+                {!list ? (
+                  <Card flush>
+                    <SkeletonRows count={3} />
+                  </Card>
+                ) : budgets.length ? (
+                  <Stack gap={3}>
+                    {budgets.map((b, index) => {
+                      const progress = budgetProgress(b);
+                      const cats = b.category_ids
+                        .map((id) => categoriesById[id])
+                        .filter(Boolean);
+                      const accts = b.account_ids
+                        .map((id) => accountsById[id])
+                        .filter(Boolean);
+                      return (
+                        <Card key={b.id}>
+                          <div className={s.budget}>
+                            <div className={s.budgetHead}>
+                              <h3 className={s.budgetName}>
+                                {b.name}
+                                {progress.over && (
+                                  <Badge tone="negative">Over budget</Badge>
+                                )}
+                                {progress.state === "near" && (
+                                  <Badge tone="warning">Nearly spent</Badge>
+                                )}
+                              </h3>
+                              <span>
+                                <Amount
+                                  minor={b.spent}
+                                  currency={b.currency}
+                                  tone={progress.over ? "out" : "neutral"}
+                                />{" "}
+                                /{" "}
+                                <Amount
+                                  minor={b.amount}
+                                  currency={b.currency}
+                                />
+                              </span>
+                            </div>
+                            <Progress
+                              value={progress.width}
+                              max={100}
+                              label={`${b.name}: ${progress.percent}% of the budget spent`}
+                            />
+                            <p className={s.budgetNote}>
+                              {progress.over ? (
+                                <>
+                                  <Amount
+                                    minor={progress.left}
+                                    currency={b.currency}
+                                    tone="out"
+                                  />{" "}
+                                  over
+                                </>
+                              ) : (
+                                <>
+                                  <Amount
+                                    minor={progress.left}
+                                    currency={b.currency}
+                                  />{" "}
+                                  left
+                                </>
+                              )}
+                              {" · "}
+                              {progress.percent}% used
+                              {(b.missing_rates ?? []).length > 0 && (
+                                <>
+                                  {" · "}
+                                  <WarningOutlined aria-hidden="true" /> no rate
+                                  for {missingRatesText(b.missing_rates)}
+                                </>
+                              )}
+                            </p>
+                            <div className={s.budgetFoot}>
+                              <div className={s.chips}>
+                                {cats.length ? (
+                                  cats.map((c) => (
+                                    <Badge key={c.id} tone="brand">
+                                      {c.name}
+                                    </Badge>
+                                  ))
+                                ) : (
+                                  <Badge tone="brand">All categories</Badge>
+                                )}
+                                {accts.length ? (
+                                  accts.map((a) => (
+                                    <Badge key={a.id}>{a.name}</Badge>
+                                  ))
+                                ) : (
+                                  <Badge>All accounts</Badge>
+                                )}
+                              </div>
+                              {reordering ? (
+                                <Stack direction="row" gap={1}>
+                                  <IconButton
+                                    label={`Move ${b.name} up`}
+                                    icon={<ArrowUpOutlined />}
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={index === 0}
+                                    onClick={() =>
+                                      setReordering(
+                                        moveItem(reordering, index, -1),
+                                      )
+                                    }
+                                  />
+                                  <IconButton
+                                    label={`Move ${b.name} down`}
+                                    icon={<ArrowDownOutlined />}
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={index === reordering.length - 1}
+                                    onClick={() =>
+                                      setReordering(
+                                        moveItem(reordering, index, 1),
+                                      )
+                                    }
+                                  />
+                                </Stack>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  icon={<EditOutlined />}
+                                  aria-label={`Edit ${b.name}`}
+                                  onClick={() => setEditing(b)}
+                                >
+                                  Edit
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                    {reordering && (
+                      <Stack direction="row" justify="flex-end" gap={2}>
+                        <Button onClick={() => setReordering(null)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="primary"
+                          loading={savingOrder}
+                          onClick={() => void saveOrder()}
+                        >
+                          Save order
+                        </Button>
+                      </Stack>
+                    )}
+                  </Stack>
+                ) : (
+                  <Card>
+                    <EmptyState
+                      icon={<FundOutlined />}
+                      title="No budgets yet"
+                      text="Set a limit for food, travel or everything, and see how much is left this period."
+                      action={
+                        <Button
+                          variant="primary"
+                          icon={<PlusOutlined />}
+                          onClick={() => setEditing("new")}
+                        >
+                          New budget
+                        </Button>
+                      }
+                    />
+                  </Card>
+                )}
+              </Section>
+            </>
           )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+
+      {editing && refs && (
+        <BudgetFormModal
+          budget={editing === "new" ? undefined : editing}
+          accounts={refs.accounts}
+          categories={refs.categories}
+          baseCurrency={currency}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            refresh(message);
+          }}
+        />
+      )}
+    </>
   );
 }

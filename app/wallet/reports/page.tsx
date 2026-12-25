@@ -1,23 +1,31 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "../../../components/HoverLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeftOutlined,
   CloseOutlined,
   DownloadOutlined,
   FilterOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
+import { PageTitle } from "../../../components/shell/AppShell";
+import HoverLink from "../../../components/HoverLink";
 import {
-  Empty,
+  Amount,
+  Button,
+  Card,
+  ChipRow,
+  EmptyState,
   ErrorState,
-  LoadError,
-  Loading,
-  Panel,
-} from "../../../components/UI";
+  Grid,
+  InlineError,
+  PageHeader,
+  Section,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+} from "../../../components/ui";
+import { usePageData } from "../../../components/usePageData";
 import { PeriodSelector } from "../../../components/wallet/PeriodSelector";
-import { ScaledAmount } from "../../../components/wallet/WalletSummary";
 import { LedgerTable } from "../../../components/wallet/LedgerTable";
 import { TransactionEditor } from "../../../components/wallet/TransactionEditor";
 import { CategoryDonut } from "../../../components/wallet/reports/CategoryDonut";
@@ -36,7 +44,6 @@ import {
 import { useSession } from "../../../components/SessionProvider";
 import { apiDownload, apiFetch, ApiError } from "../../../lib/api";
 import { plural } from "../../../lib/format";
-import { toLoadFailure, type LoadFailure } from "../../../lib/errors";
 import {
   activeFilters,
   apiFilterParams,
@@ -58,12 +65,12 @@ import {
   TrendBucket,
 } from "../../../lib/reports";
 import {
-  formatMoney,
   LedgerEntry,
   missingRatesText,
   Page,
   Period,
 } from "../../../lib/wallet";
+import s from "./page.module.css";
 
 type Report = {
   currency: string;
@@ -114,8 +121,6 @@ function ReportsView() {
   );
   const bucket: Bucket = filters.bucket ?? chooseBucket(period);
 
-  const [report, setReport] = useState<Report>();
-  const [failure, setFailure] = useState<LoadFailure | null>(null);
   const [trend, setTrend] = useState<Trend>();
   const [trendError, setTrendError] = useState("");
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
@@ -129,22 +134,22 @@ function ReportsView() {
   const [exportError, setExportError] = useState("");
 
   // Totals + category breakdown.
-  useEffect(() => {
-    let cancelled = false;
-    setFailure(null);
-    apiFetch<Report>(
-      `/api/v1/reports?${apiQuery}&breakdown=${filters.breakdown}`,
-    )
-      .then((r) => !cancelled && setReport(r))
-      .catch(
-        (x) =>
-          !cancelled &&
-          setFailure(toLoadFailure(x, "Could not load the report.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [apiQuery, filters.breakdown, reloadKey]);
+  const {
+    data: report,
+    failure,
+    reload: reloadReport,
+  } = usePageData(
+    () =>
+      apiFetch<Report>(
+        `/api/v1/reports?${apiQuery}&breakdown=${filters.breakdown}`,
+      ),
+    [apiQuery, filters.breakdown],
+    "Could not load the report.",
+  );
+  const retry = useCallback(() => {
+    void reloadReport();
+    setReloadKey((k) => k + 1);
+  }, [reloadReport]);
 
   // Trend: fall back to a coarser bucket when the range has too many buckets.
   useEffect(() => {
@@ -254,155 +259,225 @@ function ReportsView() {
       ? (report?.income ?? 0)
       : (report?.expense ?? 0);
   const hidden = refs?.settings.hide_balance ?? false;
-  const money = (n: number, sign?: "auto" | "+" | "-") =>
-    formatMoney(n, currency, { sign, hidden });
   const missing = report?.missing_rates ?? [];
 
   return (
-    <AppShell
-      title="Reports"
-      eyebrow="WALLET"
-      description="Where your money came from and where it went."
-      actions={
-        <button
-          className="button primary"
-          type="button"
-          onClick={() => void exportCsv()}
-          disabled={exporting}
-          aria-label="Export CSV"
-        >
-          <DownloadOutlined /> {exporting ? "Preparing…" : "Export CSV"}
-        </button>
-      }
-    >
-      <div className="detail-toolbar">
-        <Link href="/wallet" className="back-link">
-          <ArrowLeftOutlined /> Wallet
-        </Link>
-      </div>
+    <>
+      <PageTitle title="Reports" />
+      <PageHeader
+        title="Reports"
+        description="Where your money came from and where it went."
+        back={{ href: "/wallet", label: "Wallet" }}
+        actions={
+          <>
+            <Button
+              icon={<FilterOutlined />}
+              disabled={!refs}
+              onClick={() => setSheet(true)}
+              data-testid="reports-filters"
+            >
+              Filters{chips.length ? ` (${chips.length})` : ""}
+            </Button>
+            <Button
+              variant="primary"
+              icon={<DownloadOutlined />}
+              onClick={() => void exportCsv()}
+              loading={exporting}
+              aria-label="Export CSV"
+              data-testid="reports-export"
+            >
+              {exporting ? "Preparing…" : "Export CSV"}
+            </Button>
+          </>
+        }
+      />
+
       {refsError && !refs ? (
-        <ErrorState message={refsError} retry={() => void reload()} />
+        <Card>
+          <ErrorState message={refsError} retry={() => void reload()} />
+        </Card>
       ) : !refs ? (
-        <Loading />
+        <Stack gap={5}>
+          <Grid min="200px">
+            {[0, 1, 2].map((i) => (
+              <Card key={i}>
+                <Stack gap={2}>
+                  <Skeleton width="40%" height={14} />
+                  <Skeleton width="70%" height={28} />
+                </Stack>
+              </Card>
+            ))}
+          </Grid>
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        </Stack>
       ) : (
-        <>
-          <div className="wallet-toolbar">
+        <Stack gap={5}>
+          <div className={s.toolbar}>
             <PeriodSelector
               period={period}
               startDay={startDay}
               onChange={setPeriod}
             />
-            <div className="button-row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => setSheet(true)}
-              >
-                <FilterOutlined /> Filters
-                {chips.length ? ` (${chips.length})` : ""}
-              </button>
-            </div>
-          </div>
-          <div
-            className="chip-row preset-row"
-            role="group"
-            aria-label="Quick ranges"
-          >
-            {PRESETS.map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                className="chip"
-                onClick={() => setPeriod(presetPeriod(p.key, startDay))}
-              >
-                {p.label}
-              </button>
-            ))}
+            <ChipRow label="Quick ranges">
+              {PRESETS.map((p) => (
+                <Button
+                  key={p.key}
+                  size="sm"
+                  onClick={() => setPeriod(presetPeriod(p.key, startDay))}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </ChipRow>
           </div>
           {chips.length > 0 && (
-            <div
-              className="chip-row active-filters"
-              role="group"
-              aria-label="Active filters"
-            >
+            <ChipRow label="Active filters">
               {chips.map((c) => (
-                <button
+                <Button
                   key={c.key}
-                  type="button"
-                  className="chip active"
+                  size="sm"
+                  variant="ghost"
+                  icon={<CloseOutlined aria-hidden="true" />}
                   onClick={() => setFilters(removeFilter(filters, c.key))}
                   aria-label={`Remove filter ${c.label}`}
                 >
-                  {c.label} <CloseOutlined aria-hidden="true" />
-                </button>
+                  {c.label}
+                </Button>
               ))}
-              <button
-                type="button"
-                className="text-button"
+              <Button
+                size="sm"
+                variant="ghost"
                 onClick={() => setFilters(clearFilters(filters))}
               >
                 Clear all
-              </button>
-            </div>
+              </Button>
+            </ChipRow>
           )}
-          {exportError && <ErrorState message={exportError} />}
-          {failure ? (
-            <LoadError
-              failure={failure}
-              retry={() => setReloadKey((k) => k + 1)}
-              backHref="/wallet"
-              backLabel="Back to wallet"
+          {exportError && (
+            <InlineError
+              message={exportError}
+              onDismiss={() => setExportError("")}
             />
+          )}
+          {failure && !report ? (
+            <Card>
+              <ErrorState
+                message={failure.message}
+                retry={failure.kind === "retry" ? retry : undefined}
+                back={
+                  failure.kind === "missing"
+                    ? { href: "/wallet", label: "Back to wallet" }
+                    : undefined
+                }
+              />
+            </Card>
           ) : !report ? (
-            <Loading />
+            <>
+              <Grid min="200px">
+                {[0, 1, 2].map((i) => (
+                  <Card key={i}>
+                    <Stack gap={2}>
+                      <Skeleton width="40%" height={14} />
+                      <Skeleton width="70%" height={28} />
+                    </Stack>
+                  </Card>
+                ))}
+              </Grid>
+              <Card flush>
+                <SkeletonRows count={4} />
+              </Card>
+            </>
           ) : (
             <>
-              <section className="report-summary" aria-label="Totals">
-                <article className="wallet-stat">
-                  <span>Income</span>
-                  <ScaledAmount
-                    className="amount-in"
-                    text={formatMoney(report.income, currency, {
-                      sign: "+",
-                      hidden: refs.settings.hide_income,
-                    })}
+              {failure && (
+                <InlineError message={failure.message} onDismiss={retry} />
+              )}
+              <Grid min="200px">
+                <Card>
+                  <Stat
+                    label="Income"
+                    value={
+                      <Amount
+                        minor={report.income}
+                        currency={currency}
+                        tone="in"
+                        sign="always"
+                        hidden={refs.settings.hide_income}
+                      />
+                    }
                   />
-                </article>
-                <article className="wallet-stat">
-                  <span>Spent</span>
-                  <ScaledAmount
-                    className="amount-out"
-                    text={money(report.expense, "-")}
+                </Card>
+                <Card>
+                  <Stat
+                    label="Spent"
+                    value={
+                      <Amount
+                        minor={-report.expense}
+                        currency={currency}
+                        tone="out"
+                        sign="auto"
+                        hidden={hidden}
+                      />
+                    }
                   />
-                </article>
-                <article className="wallet-stat">
-                  <span>Net</span>
-                  <ScaledAmount
-                    className={report.net < 0 ? "is-negative" : "amount-in"}
-                    text={money(report.net, "auto")}
+                </Card>
+                <Card>
+                  <Stat
+                    label="Net"
+                    value={
+                      <Amount
+                        minor={report.net}
+                        currency={currency}
+                        tone={report.net < 0 ? "out" : "in"}
+                        sign="auto"
+                        hidden={hidden}
+                      />
+                    }
                   />
-                </article>
+                </Card>
                 {!report.treat_transfers_as_flow &&
                   (report.transfers_in > 0 || report.transfers_out > 0) && (
-                    <article className="wallet-stat">
-                      <span>Transfers</span>
-                      <strong className="amount-neutral report-transfers">
-                        <span>{money(report.transfers_in)} in</span>
-                        <span>{money(report.transfers_out)} out</span>
-                      </strong>
-                    </article>
+                    <Card>
+                      <Stat
+                        label="Transfers"
+                        value={
+                          <span className={s.transfers}>
+                            <span>
+                              <Amount
+                                minor={report.transfers_in}
+                                currency={currency}
+                                hidden={hidden}
+                              />{" "}
+                              in
+                            </span>
+                            <span>
+                              <Amount
+                                minor={report.transfers_out}
+                                currency={currency}
+                                hidden={hidden}
+                              />{" "}
+                              out
+                            </span>
+                          </span>
+                        }
+                      />
+                    </Card>
                   )}
-              </section>
+              </Grid>
               {missing.length > 0 && (
-                <p className="wallet-missing report-missing">
-                  Some amounts are left out: no rate for{" "}
-                  {missingRatesText(missing)}.{" "}
-                  <Link href="/settings#rates">
-                    Add a rate in Settings → Exchange rates
-                  </Link>
+                <p className={s.note}>
+                  <span>
+                    Some amounts are left out: no rate for{" "}
+                    {missingRatesText(missing)}.{" "}
+                    <HoverLink href="/settings#rates">
+                      Add a rate in Settings → Exchange rates
+                    </HoverLink>
+                  </span>
                 </p>
               )}
-              <div className="report-grid">
+              <div className={s.charts}>
                 <CategoryDonut
                   slices={slices}
                   total={total}
@@ -413,10 +488,9 @@ function ReportsView() {
                   hidden={hidden}
                 />
                 {trendError ? (
-                  <ErrorState
-                    message={trendError}
-                    retry={() => setReloadKey((k) => k + 1)}
-                  />
+                  <Card>
+                    <ErrorState message={trendError} retry={retry} />
+                  </Card>
                 ) : trend ? (
                   <TrendChart
                     buckets={trend.buckets}
@@ -425,56 +499,68 @@ function ReportsView() {
                     currency={currency}
                   />
                 ) : (
-                  <Loading />
+                  <Card>
+                    <Stack gap={3}>
+                      <Skeleton width="50%" height={24} />
+                      <Skeleton height={240} />
+                    </Stack>
+                  </Card>
                 )}
               </div>
               <ByAccountTable
                 rows={report.by_account}
                 baseCurrency={currency}
                 hidden={hidden}
+                className={s.byAccount}
               />
-              <Panel className="history-panel">
-                <div className="history-head">
-                  <h2>Matching entries</h2>
-                  <p className="muted-copy" role="status">
+              <Section
+                title="Matching entries"
+                meta={
+                  <span role="status">
                     {plural(report.count, "entry", "entries")} in the totals
                     {!cursor && entries.length > report.count
                       ? ` · ${entries.length} listed, including transfers, loans and adjustments`
                       : ""}
-                  </p>
-                </div>
-                {entriesError && (
-                  <ErrorState
-                    message={entriesError}
-                    retry={() => setReloadKey((k) => k + 1)}
-                  />
-                )}
-                {entries.length ? (
-                  <>
-                    <LedgerTable
-                      entries={entries}
-                      accounts={accountsById}
-                      categories={categoriesById}
-                      onOpen={(entry) => setEditing(entry.id)}
-                      caption="Entries matching the report filters"
-                    />
-                    {cursor && (
-                      <button
-                        type="button"
-                        className="button full load-more"
-                        disabled={loadingMore}
-                        onClick={() => void loadMore()}
-                      >
-                        {loadingMore ? "Loading…" : "Load more"}
-                      </button>
+                  </span>
+                }
+              >
+                <Stack gap={3}>
+                  {entriesError && (
+                    <InlineError message={entriesError} onDismiss={retry} />
+                  )}
+                  <Card flush>
+                    {entries.length ? (
+                      <>
+                        <LedgerTable
+                          entries={entries}
+                          accounts={accountsById}
+                          categories={categoriesById}
+                          onOpen={(entry) => setEditing(entry.id)}
+                          caption="Entries matching the report filters"
+                        />
+                        {cursor && (
+                          <div className={s.entriesFoot}>
+                            <Button
+                              full
+                              loading={loadingMore}
+                              onClick={() => void loadMore()}
+                            >
+                              Load more
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      !entriesError && (
+                        <EmptyState
+                          title="No matching entries"
+                          text="No entries match these filters in this range."
+                        />
+                      )
                     )}
-                  </>
-                ) : (
-                  !entriesError && (
-                    <Empty text="No entries match these filters in this range." />
-                  )
-                )}
-              </Panel>
+                  </Card>
+                </Stack>
+              </Section>
             </>
           )}
           {sheet && (
@@ -501,13 +587,13 @@ function ReportsView() {
               onClose={() => setEditing(undefined)}
               onSaved={() => {
                 setEditing(undefined);
-                setReloadKey((k) => k + 1);
+                retry();
               }}
             />
           )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+    </>
   );
 }
 

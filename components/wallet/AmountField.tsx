@@ -1,11 +1,12 @@
 "use client";
 import { useId } from "react";
+import { Field, formatAmount, Input } from "../ui";
 import {
   evaluateExpression,
-  formatMoney,
   isExpression,
   parseAmount,
 } from "../../lib/wallet";
+import s from "./wallet.module.css";
 
 /** Amount input that accepts sums like 1200*4 and shows the live result. */
 export function AmountField({
@@ -29,32 +30,34 @@ export function AmountField({
 }) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-amount`;
-  const resultId = `${inputId}-result`;
   const parsed = evaluateExpression(value);
   const minor = parseAmount(value);
+  const invalid = Boolean(value) && parsed === null;
   return (
-    <div className={large ? "field amount-entry" : "field"}>
-      <label htmlFor={inputId}>
-        {label} ({currency})
-      </label>
-      <input
-        id={inputId}
-        data-autofocus={autoFocus || undefined}
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder="0.00"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-describedby={resultId}
-        aria-invalid={Boolean(value) && parsed === null}
-      />
-      <small id={resultId} aria-live="polite">
-        {value && parsed === null
-          ? "Not a valid amount or sum"
-          : isExpression(value) && minor
-            ? `= ${formatMoney(minor, currency)}`
-            : hint || " "}
-      </small>
-    </div>
+    <Field
+      label={`${label} (${currency})`}
+      error={invalid ? "Not a valid amount or sum" : undefined}
+      hint={
+        <span aria-live="polite">
+          {!invalid && isExpression(value) && minor
+            ? `= ${formatAmount(minor, currency)}`
+            : hint || "\u00a0"}
+        </span>
+      }
+    >
+      {(a) => (
+        <Input
+          {...a}
+          id={inputId}
+          className={large ? s.amountLarge : undefined}
+          data-autofocus={autoFocus || undefined}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.00"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
   );
 }

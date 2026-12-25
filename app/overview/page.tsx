@@ -1,9 +1,5 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "../../components/HoverLink";
-import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowRightOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   PlusOutlined,
@@ -11,78 +7,105 @@ import {
   TeamOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useSession } from "../../components/SessionProvider";
+import { PageTitle } from "../../components/shell/AppShell";
 import {
-  Empty,
+  Amount,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Modal,
-  Panel,
-  PanelTitle,
-} from "../../components/UI";
-import { buildSplits, type SplitMode, toMinor } from "../../lib/splits";
+  Grid,
+  IconButton,
+  List,
+  ListRow,
+  PageHeader,
+  Section,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  formatAmount,
+  useToast,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
+import { PlannedPanel } from "../../components/wallet/PlannedPanel";
+import { TransactionEditor } from "../../components/wallet/TransactionEditor";
+import { useWalletRefs } from "../../components/wallet/data";
 import { apiFetch, readApiCache } from "../../lib/api";
+import { formatDate } from "../../lib/dates";
+import { plural } from "../../lib/format";
+import { readShowAdjustments } from "../../lib/prefs";
+import { type Balance, type Group } from "../../lib/types";
 import {
   buildLedgerQuery,
-  formatMoney,
-  LedgerEntry,
-  Overview as WalletOverview,
-  Page,
+  entryDirection,
+  type LedgerEntry,
+  type Overview as WalletOverview,
+  type Page,
   periodContaining,
 } from "../../lib/wallet";
 import {
-  accountMap,
-  categoryMap,
-  useWalletRefs,
-} from "../../components/wallet/data";
-import { LedgerTable } from "../../components/wallet/LedgerTable";
-import { TransactionEditor } from "../../components/wallet/TransactionEditor";
-import { PlannedPanel } from "../../components/wallet/PlannedPanel";
-import {
-  AccountSelect,
-  useAccounts,
-} from "../../components/wallet/AccountSelect";
-import { useSession } from "../../components/SessionProvider";
-import {
-  Balance,
-  Category,
-  Debt,
-  Group,
-  Member,
-  money,
-  initials,
-  todayISO,
-} from "../../lib/types";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
-import { plural } from "../../lib/format";
-import { readShowAdjustments } from "../../lib/prefs";
-/** Values carried over from the wallet editor's "Split with a group". */
-type ExpensePrefill = {
-  amount?: string;
-  description?: string;
-  currency?: string;
-  date?: string;
-  category?: string;
-  notes?: string;
-  account?: string;
+  type ExpensePrefill,
+  type QuickAddKind,
+  QuickAddSheet,
+} from "./QuickAdd";
+import s from "./page.module.css";
+
+const typeLabels: Record<string, string> = {
+  TRIP: "Trip",
+  HOME: "Home",
+  COUPLE: "Couple",
+  EVENT: "Event",
+  OTHER: "Other",
 };
+
+function greeting(name?: string) {
+  const hour = new Date().getHours();
+  const time =
+    hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? `${time}, ${first}` : time;
+}
+
+/** "across 4 groups and 3 friends": /me/balances also counts direct friend ledgers. */
+function ledgerCount(groups: Group[], rows: Balance["data"]): string {
+  const groupIds = new Set(groups.map((g) => g.id));
+  const inGroups = rows.filter((b) => groupIds.has(b.group_id)).length;
+  const direct = rows.length - inGroups;
+  const g = plural(inGroups, "group");
+  return direct ? `${g} and ${plural(direct, "friend")}` : g;
+}
 
 export default function Overview() {
   const { user } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const toast = useToast();
   const cachedBalance = readApiCache<Balance>("/api/v1/me/balances");
   const cachedGroups = readApiCache<{ data: Group[] }>("/api/v1/groups");
-  const warm = Boolean(cachedBalance && cachedGroups);
-  const [balance, setBalance] = useState<Balance | undefined>(cachedBalance);
-  const [groups, setGroups] = useState<Group[]>(cachedGroups?.data ?? []);
-  const [loading, setLoading] = useState(!warm);
-  const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const [addExpense, setAddExpense] = useState(false);
-  const [settleOpen, setSettleOpen] = useState(false);
-  const [groupOpen, setGroupOpen] = useState(false);
+  const { data, loading, failure, reload } = usePageData(
+    async () => {
+      const [b, g] = await Promise.all([
+        apiFetch<Balance>("/api/v1/me/balances"),
+        apiFetch<{ data: Group[] }>("/api/v1/groups"),
+      ]);
+      return { balance: b, groups: g.data };
+    },
+    [],
+    "Unable to load Home.",
+    {
+      initial:
+        cachedBalance && cachedGroups
+          ? { balance: cachedBalance, groups: cachedGroups.data }
+          : undefined,
+    },
+  );
+  const balance = data?.balance;
+  const groups = data?.groups ?? [];
+  const [adding, setAdding] = useState<QuickAddKind>();
   const [prefill, setPrefill] = useState<ExpensePrefill>();
   const {
     refs: walletRefs,
@@ -90,10 +113,12 @@ export default function Overview() {
     reload: reloadWallet,
   } = useWalletRefs();
   const [walletOverview, setWalletOverview] = useState<WalletOverview>();
-  const [recent, setRecent] = useState<LedgerEntry[]>([]);
+  const [recent, setRecent] = useState<LedgerEntry[]>();
   const [walletKey, setWalletKey] = useState(0);
   const [editingEntry, setEditingEntry] = useState<string>();
   const startDay = walletRefs?.settings.month_start_day;
+  const hideBalance = walletRefs?.settings.hide_balance ?? false;
+
   useEffect(() => {
     if (startDay === undefined) return;
     let cancelled = false;
@@ -119,26 +144,7 @@ export default function Overview() {
       cancelled = true;
     };
   }, [startDay, walletKey]);
-  const load = useCallback(async () => {
-    if (!warm) setLoading(true);
-    setError("");
-    try {
-      setLoadFailure(null);
-      const [b, g] = await Promise.all([
-        apiFetch<Balance>("/api/v1/me/balances"),
-        apiFetch<{ data: Group[] }>("/api/v1/groups"),
-      ]);
-      setBalance(b);
-      setGroups(g.data);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load Home."));
-    } finally {
-      setLoading(false);
-    }
-  }, [warm]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+
   useEffect(() => {
     const add = searchParams.get("add");
     if (add !== "1" && add !== "shared") return;
@@ -154,179 +160,265 @@ export default function Overview() {
         account: get("account"),
       });
     }
-    setAddExpense(true);
+    setAdding("expense");
+    // Drop the query string at once so a reload does not reopen the sheet.
     router.replace("/overview");
-  }, [router, searchParams]);
+  }, [searchParams, router]);
+
+  const closeAdd = () => {
+    setAdding(undefined);
+    setPrefill(undefined);
+  };
+  const refreshWallet = () => {
+    void reloadWallet();
+    setWalletKey((k) => k + 1);
+  };
+  const doneAdd = (kind: QuickAddKind) => {
+    closeAdd();
+    void reload();
+    if (kind === "group")
+      toast({ message: "Group created. Invite people next." });
+    else {
+      refreshWallet();
+      toast({
+        message: kind === "expense" ? "Expense saved." : "Settlement recorded.",
+      });
+    }
+  };
+
+  const net = balance?.summary.net_balance ?? 0;
+  const currency = balance?.currency ?? user?.default_currency ?? "NPR";
+  const rows = balance?.data ?? [];
+  const owedFrom = rows.filter((b) => b.balance > 0);
+  const oweTo = rows.filter((b) => b.balance < 0);
+  const accounts =
+    walletRefs?.accounts.filter((a) => !a.archived && a.include_in_balance) ??
+    [];
+  const brandNew = !groups.length && walletRefs && !walletRefs.accounts.length;
+
   return (
-    <AppShell
-      title="Home"
-      description="Every shared balance, one clear next move."
-    >
+    <>
+      <PageTitle title="Home" />
+      <PageHeader
+        eyebrow={greeting(user?.name)}
+        title="Home"
+        description="Every shared balance, one clear next move."
+        actions={
+          <>
+            <Button
+              icon={<SwapOutlined />}
+              onClick={() => setAdding("settle")}
+              data-testid="home-settle"
+            >
+              Settle up
+            </Button>
+            <Button
+              variant="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setAdding("expense")}
+              data-testid="home-add-expense"
+            >
+              Add expense
+            </Button>
+          </>
+        }
+      />
+
       {loading ? (
-        <Loading />
-      ) : loadFailure ? (
-        <LoadError
-          failure={loadFailure}
-          retry={load}
-          backHref="/groups"
-          backLabel="Go to groups"
-        />
+        <Stack gap={5}>
+          <Grid min="220px" gap={4} className={s.summary}>
+            <Card tone="band" hero className={s.hero}>
+              <Stack gap={3}>
+                <Skeleton width={120} height={12} />
+                <Skeleton width="60%" height={32} />
+                <Skeleton width="80%" height={14} />
+              </Stack>
+            </Card>
+            <Card>
+              <Skeleton width="50%" height={14} />
+              <Skeleton width="70%" height={24} className={s.mt} />
+            </Card>
+            <Card>
+              <Skeleton width="50%" height={14} />
+              <Skeleton width="70%" height={24} className={s.mt} />
+            </Card>
+          </Grid>
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        </Stack>
+      ) : failure ? (
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? reload : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/groups", label: "Go to groups" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : brandNew ? (
+        <Card hero>
+          <EmptyState
+            icon={<WalletOutlined />}
+            title="Welcome to Settlr"
+            text="Add a cash, bank or card account to track your own money next to your shared ledgers. Use Add expense when you are ready to split costs with a group."
+            action={
+              <Button variant="primary" icon={<PlusOutlined />} href="/wallet">
+                Add an account
+              </Button>
+            }
+          />
+        </Card>
       ) : (
-        <>
-          {error && <ErrorState message={error} retry={load} />}
-          {walletRefs && !walletRefs.accounts.length && (
-            <section className="first-run" aria-label="Get started">
-              <div>
-                <strong>Create your first account</strong>
-                <p>
-                  Add a cash, bank or card account to track your own money next
-                  to your shared ledgers.
+        <Stack gap={6}>
+          <Grid min="220px" gap={4} className={s.summary}>
+            <Card tone="band" hero className={s.hero} aria-label="Net position">
+              <Stack gap={2}>
+                <span className={s.heroEyebrow}>Net position</span>
+                <Amount
+                  minor={net}
+                  currency={currency}
+                  size="display"
+                  sign="always"
+                  className={s.heroAmount}
+                />
+                <p className={s.heroText}>
+                  {net > 0
+                    ? `You are owed ${plural(owedFrom.length, "balance")} across ${ledgerCount(groups, rows)}.`
+                    : net < 0
+                      ? `You owe on ${plural(oweTo.length, "balance")} across ${ledgerCount(groups, rows)}.`
+                      : "All settled — no one owes anything."}
                 </p>
-              </div>
-              <Link className="button primary" href="/wallet">
-                <PlusOutlined /> Add an account
-              </Link>
-            </section>
-          )}
-          <section className="summary-grid">
-            <article className="balance-card">
-              <div className="card-title">
-                <span>NET POSITION</span>
-                <WalletOutlined />
-              </div>
-              <strong
-                className={
-                  (balance?.summary.net_balance ?? 0) < 0 ? "negative" : ""
+              </Stack>
+            </Card>
+            <Card className={s.owed}>
+              <Stat
+                label="You are owed"
+                value={
+                  <Amount
+                    minor={balance?.summary.you_are_owed ?? 0}
+                    currency={currency}
+                    tone="in"
+                  />
                 }
-              >
-                {money(
-                  Math.abs(balance?.summary.net_balance ?? 0),
-                  balance?.currency,
-                )}
-              </strong>
-              <p className="balance-sentence">
-                {(balance?.summary.net_balance ?? 0) > 0
-                  ? `You are owed ${money(balance?.summary.net_balance ?? 0, balance?.currency)} in total`
-                  : (balance?.summary.net_balance ?? 0) < 0
-                    ? `You owe ${money(Math.abs(balance?.summary.net_balance ?? 0), balance?.currency)} in total`
-                    : "All settled — no one owes anything"}
-              </p>
-              <p>{ledgerSummary(groups, balance)}</p>
-              <div className="balance-split">
-                <div>
-                  <span>YOU ARE OWED</span>
-                  <b>
-                    {money(
-                      balance?.summary.you_are_owed ?? 0,
-                      balance?.currency,
-                    )}
-                  </b>
-                </div>
-                <div>
-                  <span>YOU OWE</span>
-                  <b className="negative">
-                    {money(balance?.summary.you_owe ?? 0, balance?.currency)}
-                  </b>
-                </div>
-              </div>
-              <div className="balance-actions">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => setSettleOpen(true)}
-                >
-                  <SwapOutlined /> Settle up
-                </button>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => setGroupOpen(true)}
-                >
-                  <TeamOutlined /> New group
-                </button>
-              </div>
-            </article>
+                hint={
+                  owedFrom.length
+                    ? `from ${ledgerCount(groups, owedFrom)}`
+                    : "No one owes you"
+                }
+              />
+            </Card>
+            <Card className={s.owe}>
+              <Stat
+                label="You owe"
+                value={
+                  <Amount
+                    minor={balance?.summary.you_owe ?? 0}
+                    currency={currency}
+                    tone="out"
+                  />
+                }
+                hint={
+                  oweTo.length
+                    ? `to ${ledgerCount(groups, oweTo)}`
+                    : "You owe nothing"
+                }
+              />
+            </Card>
             {walletRefs && (
-              <article className="wallet-card" aria-label="Your wallet">
-                <div className="wallet-card-head">
-                  <p className="eyebrow">
-                    YOUR WALLET ·{" "}
-                    {plural(
-                      walletRefs.accounts.filter(
-                        (a) => !a.archived && a.include_in_balance,
-                      ).length,
-                      "account",
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="ghost-icon"
-                    aria-pressed={walletRefs.settings.hide_balance}
-                    aria-label={
-                      walletRefs.settings.hide_balance
-                        ? "Show balance"
-                        : "Hide balance"
+              <Card className={s.wallet} aria-label="Your wallet">
+                {!walletRefs.accounts.length ? (
+                  <EmptyState
+                    icon={<WalletOutlined />}
+                    title="Create your first account"
+                    text="Add a cash, bank or card account to track your own money next to your shared ledgers."
+                    action={
+                      <Button icon={<PlusOutlined />} href="/wallet">
+                        Add an account
+                      </Button>
                     }
-                    onClick={() =>
-                      void updateSettings({
-                        hide_balance: !walletRefs.settings.hide_balance,
-                      })
-                    }
-                  >
-                    {walletRefs.settings.hide_balance ? (
-                      <EyeInvisibleOutlined />
-                    ) : (
-                      <EyeOutlined />
-                    )}
-                  </button>
-                </div>
-                <strong
-                  className={
-                    !walletRefs.settings.hide_balance &&
-                    (walletOverview?.balance ?? 0) < 0
-                      ? "is-negative"
-                      : ""
-                  }
-                >
-                  {walletOverview
-                    ? formatMoney(
-                        walletOverview.balance,
-                        walletOverview.currency,
-                        { hidden: walletRefs.settings.hide_balance },
-                      )
-                    : "…"}
-                </strong>
-                <dl>
-                  <dt>Spent this month</dt>
-                  <dd className="amount-out">
-                    {walletOverview
-                      ? formatMoney(
-                          walletOverview.expense,
-                          walletOverview.currency,
-                          { sign: "-" },
-                        )
-                      : "…"}
-                  </dd>
-                  <dt>Income</dt>
-                  <dd className="amount-in">
-                    {walletOverview
-                      ? formatMoney(
-                          walletOverview.income,
-                          walletOverview.currency,
-                          {
-                            sign: "+",
-                            hidden: walletRefs.settings.hide_income,
-                          },
-                        )
-                      : "…"}
-                  </dd>
-                </dl>
-                <Link className="text-button" href="/wallet">
-                  Open wallet <ArrowRightOutlined />
-                </Link>
-              </article>
+                  />
+                ) : (
+                  <Stack gap={3}>
+                    <div className={s.walletHead}>
+                      <Stat
+                        label={`Wallet · ${plural(accounts.length, "account")}`}
+                        value={
+                          walletOverview ? (
+                            <Amount
+                              minor={walletOverview.balance}
+                              currency={walletOverview.currency}
+                              tone={
+                                !hideBalance && walletOverview.balance < 0
+                                  ? "out"
+                                  : "neutral"
+                              }
+                              hidden={hideBalance}
+                            />
+                          ) : (
+                            <Skeleton width={140} height={28} />
+                          )
+                        }
+                        hint="Balance across accounts"
+                      />
+                      <IconButton
+                        label={hideBalance ? "Show balance" : "Hide balance"}
+                        icon={
+                          hideBalance ? (
+                            <EyeInvisibleOutlined />
+                          ) : (
+                            <EyeOutlined />
+                          )
+                        }
+                        aria-pressed={hideBalance}
+                        onClick={() =>
+                          void updateSettings({ hide_balance: !hideBalance })
+                        }
+                      />
+                    </div>
+                    <dl className={s.walletFlows}>
+                      <dt>Spent this period</dt>
+                      <dd>
+                        {walletOverview ? (
+                          <Amount
+                            minor={-walletOverview.expense}
+                            currency={walletOverview.currency}
+                            tone="out"
+                            sign="always"
+                          />
+                        ) : (
+                          <Skeleton width={90} height={16} />
+                        )}
+                      </dd>
+                      <dt>Income</dt>
+                      <dd>
+                        {walletOverview ? (
+                          <Amount
+                            minor={walletOverview.income}
+                            currency={walletOverview.currency}
+                            tone="in"
+                            sign="always"
+                            hidden={walletRefs.settings.hide_income}
+                          />
+                        ) : (
+                          <Skeleton width={90} height={16} />
+                        )}
+                      </dd>
+                    </dl>
+                    <div>
+                      <Button variant="ghost" size="sm" href="/wallet">
+                        Open wallet
+                      </Button>
+                    </div>
+                  </Stack>
+                )}
+              </Card>
             )}
-          </section>
+          </Grid>
+
           {walletRefs && walletOverview && (
             <PlannedPanel
               hideWhenEmpty
@@ -338,819 +430,238 @@ export default function Overview() {
               categories={walletRefs.categories}
               tags={walletRefs.tags}
               baseCurrency={walletOverview.currency}
-              onChanged={() => {
-                void reloadWallet();
-                setWalletKey((k) => k + 1);
-              }}
+              onChanged={refreshWallet}
             />
           )}
-          {walletRefs && (
-            <Panel className="history-panel overview-history">
-              <PanelTitle
-                title="Recent transactions"
-                meta="Wallet entries and your group shares"
-                action={
-                  <Link className="text-button" href="/wallet">
-                    View all <ArrowRightOutlined />
-                  </Link>
-                }
-              />
-              {recent.length ? (
-                <LedgerTable
-                  entries={recent}
-                  accounts={accountMap(walletRefs.accounts)}
-                  categories={categoryMap(walletRefs.categories)}
-                  onOpen={(entry) => setEditingEntry(entry.id)}
-                  caption="Recent transactions"
-                />
-              ) : (
-                <Empty
-                  icon={<WalletOutlined />}
-                  text="Add a transaction or a group expense to see it here."
-                />
-              )}
-            </Panel>
-          )}
-          <Panel className="group-strip">
-            <PanelTitle
-              title="Active groups"
-              meta={`${plural(groups.length, "ledger")}`}
-            />
-            <div className="group-grid">
-              {groups.slice(0, 4).map((g) => {
-                const b = balance?.data.find((x) => x.group_id === g.id);
-                return (
-                  <Link
-                    href={`/groups/${g.id}`}
-                    className="group-card"
-                    key={g.id}
-                  >
-                    <span className="group-icon">
-                      <TeamOutlined />
-                    </span>
-                    <div>
-                      <p>
-                        {g.group_type} · {g.currency}
-                      </p>
-                      <h3>{g.name}</h3>
-                      <span>{g.description || "Shared Settlr ledger"}</span>
-                    </div>
-                    <strong className={(b?.balance ?? 0) < 0 ? "negative" : ""}>
-                      {money(b?.balance ?? 0, g.currency)}
-                    </strong>
-                  </Link>
-                );
-              })}
-            </div>
-          </Panel>
-          {editingEntry && walletRefs && (
-            <TransactionEditor
-              transactionId={editingEntry}
-              accounts={walletRefs.accounts}
-              categories={walletRefs.categories}
-              tags={walletRefs.tags}
-              onClose={() => setEditingEntry(undefined)}
-              onSaved={() => {
-                setEditingEntry(undefined);
-                void reloadWallet();
-                setWalletKey((k) => k + 1);
-              }}
-            />
-          )}
-          {addExpense && (
-            <QuickExpenseModal
-              groups={groups}
-              userId={user?.id || ""}
-              prefill={prefill}
-              onClose={() => {
-                setAddExpense(false);
-                setPrefill(undefined);
-              }}
-              onDone={() => {
-                setAddExpense(false);
-                setPrefill(undefined);
-                void load();
-                setWalletKey((k) => k + 1);
-              }}
-              onNeedGroup={() => {
-                setAddExpense(false);
-                setGroupOpen(true);
-              }}
-            />
-          )}
-          {settleOpen && (
-            <QuickSettleModal
-              groups={groups}
-              userId={user?.id || ""}
-              onClose={() => setSettleOpen(false)}
-              onDone={() => {
-                setSettleOpen(false);
-                void load();
-                setWalletKey((k) => k + 1);
-              }}
-              onNeedGroup={() => {
-                setSettleOpen(false);
-                setGroupOpen(true);
-              }}
-            />
-          )}
-          {groupOpen && (
-            <QuickGroupModal
-              onClose={() => setGroupOpen(false)}
-              onDone={() => {
-                setGroupOpen(false);
-                void load();
-              }}
-            />
-          )}
-        </>
-      )}
-    </AppShell>
-  );
-}
 
-function QuickExpenseModal({
-  groups,
-  userId,
-  prefill,
-  onClose,
-  onDone,
-  onNeedGroup,
-}: {
-  groups: Group[];
-  userId: string;
-  prefill?: ExpensePrefill;
-  onClose: () => void;
-  onDone: () => void;
-  onNeedGroup: () => void;
-}) {
-  const [kind, setKind] = useState<"choose" | "shared">(
-    prefill ? "shared" : "choose",
-  );
-  const accounts = useAccounts();
-  const [payerAccount, setPayerAccount] = useState(prefill?.account || "");
-  const [groupId, setGroupId] = useState(groups[0]?.id || "");
-  const [members, setMembers] = useState<Member[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState<SplitMode>("EQUAL");
-  const [paidBy, setPaidBy] = useState(userId);
-  const [expenseDate, setExpenseDate] = useState(prefill?.date || todayISO());
-  const [notes, setNotes] = useState(prefill?.notes || "");
-  const [currency, setCurrency] = useState(
-    prefill?.currency ||
-      groups.find((g) => g.id === groupId)?.currency ||
-      "NPR",
-  );
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    apiFetch<{ data: Category[] }>("/api/v1/categories")
-      .then((r) => setCategories(r.data))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!groupId) return;
-    const grp = groups.find((g) => g.id === groupId);
-    if (grp && !prefill?.currency) setCurrency(grp.currency);
-    apiFetch<{ data: Member[] }>(`/api/v1/groups/${groupId}/members`)
-      .then((result) => {
-        setMembers(result.data);
-        setSelected(result.data.map((m) => m.id));
-        if (!result.data.some((m) => m.id === paidBy)) {
-          setPaidBy(result.data[0]?.id || userId);
-        }
-      })
-      .catch((cause) =>
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Could not load group members.",
-        ),
-      );
-  }, [groupId, groups, paidBy, userId, prefill?.currency]);
-
-  useEffect(() => {
-    if (groups.length && !groupId) setGroupId(groups[0].id);
-  }, [groups, groupId]);
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const rawAmount = data.get("amount");
-    const description = String(data.get("description") || "").trim();
-    const amount = toMinor(rawAmount as string | null);
-    if (!groupId || !description || !Number.isFinite(amount) || amount <= 0) {
-      setError("Choose a group and enter a description and amount.");
-      return;
-    }
-    const built = buildSplits(mode, selected, values, amount);
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/groups/${groupId}/expenses`, {
-        method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          description,
-          amount,
-          currency: String(data.get("currency") || currency),
-          paid_by: String(data.get("paid_by") || paidBy),
-          category_id: (data.get("category_id") as string) || undefined,
-          notes: notes || undefined,
-          expense_date: String(data.get("expense_date") || expenseDate),
-          split_mode: mode,
-          splits: built.splits,
-          ...(payerAccount && String(data.get("paid_by") || paidBy) === userId
-            ? { payer_account_id: payerAccount }
-            : {}),
-        }),
-      });
-      onDone();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not save expense.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!groups.length) {
-    return (
-      <Modal
-        title="Add expense"
-        subtitle="You need a group before you can split an expense."
-        onClose={onClose}
-      >
-        <div className="stack-form">
-          <p className="muted-copy">
-            Create a shared ledger first, then add expenses with equal, exact,
-            percentage, or shares splits.
-          </p>
-          <button className="button primary" onClick={onNeedGroup}>
-            <TeamOutlined /> Create a group
-          </button>
-        </div>
-      </Modal>
-    );
-  }
-
-  if (kind === "choose")
-    return (
-      <Modal
-        title="Add transaction"
-        subtitle="Choose where this belongs."
-        onClose={onClose}
-      >
-        <div className="stack-form">
-          <button className="button primary" onClick={() => setKind("shared")}>
-            <TeamOutlined /> Shared expense
-          </button>
-          <Link className="button" href="/wallet?add=expense">
-            <WalletOutlined /> Personal transaction (Wallet)
-          </Link>
-        </div>
-      </Modal>
-    );
-  return (
-    <Modal
-      wide
-      title="Add shared expense"
-      subtitle="Choose a group, payer, date, and how to split. Supports equal, exact, percentage, and shares."
-      onClose={onClose}
-    >
-      <form className="stack-form" onSubmit={save}>
-        <label>
-          Group
-          <select
-            value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
-            required
-          >
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name} · {group.currency}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="form-grid">
-          <label>
-            Description
-            <input
-              name="description"
-              required
-              defaultValue={prefill?.description}
-              placeholder="Dinner, taxi, groceries…"
-            />
-          </label>
-          <label>
-            Amount
-            <div className="amount-field">
-              <select
-                name="currency"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-              >
-                <option value="NPR">NPR</option>
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-                <option value="INR">INR</option>
-                <option value="GBP">GBP</option>
-                <option value="AUD">AUD</option>
-                <option value="CAD">CAD</option>
-                {currency &&
-                  !["NPR", "USD", "EUR", "INR", "GBP", "AUD", "CAD"].includes(
-                    currency,
-                  ) && <option value={currency}>{currency}</option>}
-              </select>
-              <input
-                name="amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                defaultValue={prefill?.amount}
-                placeholder="0.00"
-              />
-            </div>
-          </label>
-          <label>
-            Paid by
-            <select
-              name="paid_by"
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
-            >
-              {members.map((m) => (
-                <option value={m.id} key={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Date
-            <input
-              name="expense_date"
-              type="date"
-              value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-            />
-          </label>
-          {paidBy === userId && accounts.length > 0 && (
-            <AccountSelect
-              label="Paid from"
-              value={payerAccount}
-              onChange={setPayerAccount}
-              accounts={accounts}
-              currency={currency}
-            />
-          )}
-        </div>
-        <fieldset>
-          <legend>How should it be split?</legend>
-          <div className="segmented">
-            {(["EQUAL", "EXACT", "PERCENTAGE", "SHARES"] as const).map((x) => (
-              <button
-                type="button"
-                key={x}
-                className={mode === x ? "active" : ""}
-                aria-pressed={mode === x}
-                onClick={() => setMode(x)}
-              >
-                {x.toLowerCase()}
-              </button>
-            ))}
-          </div>
-          <div className="participant-list">
-            {members.map((m) => {
-              const checked = selected.includes(m.id);
-              return (
-                <div key={m.id}>
-                  <label className="member-check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelected(
-                          checked
-                            ? selected.filter((x) => x !== m.id)
-                            : [...selected, m.id],
-                        )
-                      }
-                    />
-                    <span className="avatar soft">{initials(m.name)}</span>
-                    <strong>{m.name}</strong>
-                  </label>
-                  {mode !== "EQUAL" && checked && (
-                    <input
-                      aria-label={`${mode} for ${m.name}`}
-                      value={values[m.id] || ""}
-                      onChange={(e) =>
-                        setValues({ ...values, [m.id]: e.target.value })
-                      }
-                      type="number"
-                      min="0"
-                      step={mode === "EXACT" ? "0.01" : "1"}
-                      placeholder={
-                        mode === "EXACT"
-                          ? currency
-                          : mode === "PERCENTAGE"
-                            ? "%"
-                            : "shares"
-                      }
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
-        <label>
-          Category
-          <select name="category_id" defaultValue={prefill?.category || ""}>
-            <option value="">No category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Notes
-          <textarea
-            name="notes"
-            placeholder="Optional details"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <div className="button-row">
-          <button
-            type="button"
-            className="button"
-            onClick={() => setKind("choose")}
-          >
-            Back
-          </button>
-          <button
-            className="button primary"
-            disabled={busy || !selected.length}
-            style={{ flex: 1 }}
-          >
-            {busy ? "Saving…" : "Save expense"}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function QuickSettleModal({
-  groups,
-  userId,
-  onClose,
-  onDone,
-  onNeedGroup,
-}: {
-  groups: Group[];
-  userId: string;
-  onClose: () => void;
-  onDone: () => void;
-  onNeedGroup: () => void;
-}) {
-  const [groupId, setGroupId] = useState(groups[0]?.id || "");
-  const [members, setMembers] = useState<Member[]>([]);
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [fromUser, setFromUser] = useState("");
-  const [toUser, setToUser] = useState("");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const accounts = useAccounts();
-  const [fromAccount, setFromAccount] = useState("");
-
-  useEffect(() => {
-    if (!groupId) return;
-    Promise.all([
-      apiFetch<{ data: Member[] }>(`/api/v1/groups/${groupId}/members`),
-      apiFetch<{ data: Debt[] }>(`/api/v1/groups/${groupId}/debts`),
-    ])
-      .then(([m, d]) => {
-        setMembers(m.data);
-        setDebts(d.data);
-        const first = d.data[0];
-        if (first) {
-          setFromUser(first.from_user);
-          setToUser(first.to_user);
-          setAmount(String(first.amount / 100));
-        } else if (m.data.length >= 2) {
-          setFromUser(m.data[0].id);
-          setToUser(m.data[1].id);
-        }
-      })
-      .catch((cause) =>
-        setError(
-          cause instanceof Error ? cause.message : "Could not load group.",
-        ),
-      );
-  }, [groupId]);
-
-  useEffect(() => {
-    if (groups.length && !groupId) setGroupId(groups[0].id);
-  }, [groups, groupId]);
-
-  if (!groups.length) {
-    return (
-      <Modal
-        title="Settle up"
-        subtitle="You need a group with balances to record a payment."
-        onClose={onClose}
-      >
-        <div className="stack-form">
-          <p className="muted-copy">
-            Create a group and add expenses first — settlements clear the
-            suggested repayments.
-          </p>
-          <button className="button primary" onClick={onNeedGroup}>
-            <TeamOutlined /> Create a group
-          </button>
-        </div>
-      </Modal>
-    );
-  }
-
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const amt = Math.round(Number(amount) * 100);
-    if (!groupId || !fromUser || !toUser || !Number.isFinite(amt) || amt <= 0) {
-      setError("Choose a group, payer, recipient, and positive amount.");
-      return;
-    }
-    if (fromUser === toUser) {
-      setError("Payer and recipient must be different.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const grp = groups.find((g) => g.id === groupId);
-      const created = await apiFetch<{ id: string }>(
-        `/api/v1/groups/${groupId}/settlements`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            from_user: fromUser,
-            to_user: toUser,
-            amount: amt,
-            currency: grp?.currency || "NPR",
-            note: note || undefined,
-            settled_at: new Date().toISOString(),
-            ...(fromAccount && fromUser === userId
-              ? { from_account_id: fromAccount }
-              : {}),
-          }),
-        },
-      );
-      // The receiver links their account separately (it is per-user).
-      if (fromAccount && toUser === userId && created?.id)
-        await apiFetch(`/api/v1/settlements/${created.id}/account`, {
-          method: "PUT",
-          body: JSON.stringify({ account_id: fromAccount }),
-        });
-      onDone();
-    } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not record settlement.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title="Settle up"
-      subtitle="Record a payment that already happened. This updates everyone’s balance."
-      onClose={onClose}
-    >
-      <form className="stack-form" onSubmit={submit}>
-        <label>
-          Group
-          <select
-            value={groupId}
-            onChange={(e) => setGroupId(e.target.value)}
-            required
-          >
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} · {g.currency}
-              </option>
-            ))}
-          </select>
-        </label>
-        {debts.length > 0 && (
-          <div className="success-note">
-            Suggested:{" "}
-            {debts[0] &&
-              (() => {
-                const fromName =
-                  members.find((m) => m.id === debts[0].from_user)?.name ??
-                  debts[0].from_user;
-                const toName =
-                  members.find((m) => m.id === debts[0].to_user)?.name ??
-                  debts[0].to_user;
-                return `${fromName} pays ${toName} ${money(debts[0].amount, groups.find((g) => g.id === groupId)?.currency)}`;
-              })()}
-          </div>
-        )}
-        <div className="form-grid">
-          <label>
-            Who paid?
-            <select
-              value={fromUser}
-              onChange={(e) => setFromUser(e.target.value)}
-              required
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Who received it?
-            <select
-              value={toUser}
-              onChange={(e) => setToUser(e.target.value)}
-              required
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label>
-          Amount ({groups.find((g) => g.id === groupId)?.currency || "NPR"})
-          <input
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Note
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Bank transfer, cash…"
-          />
-        </label>
-        {(fromUser === userId || toUser === userId) && accounts.length > 0 && (
-          <AccountSelect
-            label={fromUser === userId ? "Paid from" : "Received into"}
-            value={fromAccount}
-            onChange={setFromAccount}
-            accounts={accounts}
-            currency={groups.find((g) => g.id === groupId)?.currency}
-            hint={
-              fromUser === userId
-                ? "Leaves this account; it is not counted as spending."
-                : "Arrives in this account; it is not counted as income."
+          <Section
+            title="Groups"
+            meta={plural(groups.length, "group")}
+            action={
+              <Button variant="ghost" size="sm" href="/groups">
+                All groups
+              </Button>
             }
-          />
-        )}
-        {error && <p className="form-error">{error}</p>}
-        <button className="button primary full" disabled={busy}>
-          {busy ? "Saving…" : "Record settlement"}
-        </button>
-      </form>
-    </Modal>
+          >
+            {groups.length ? (
+              <Grid min="200px" gap={3}>
+                {groups.slice(0, 4).map((g) => {
+                  const b = balance?.data.find((x) => x.group_id === g.id);
+                  const bal = b?.balance ?? 0;
+                  return (
+                    <Card
+                      key={g.id}
+                      href={`/groups/${g.id}`}
+                      aria-label={g.name}
+                      className={s.group}
+                    >
+                      <Stack gap={1}>
+                        <span className={s.groupCover} aria-hidden>
+                          <TeamOutlined />
+                        </span>
+                        <strong className={s.groupName}>{g.name}</strong>
+                        <span className={s.groupMeta}>
+                          {typeLabels[g.group_type] ?? g.group_type} ·{" "}
+                          {g.currency}
+                        </span>
+                        <Amount
+                          minor={bal}
+                          currency={g.currency}
+                          tone="auto"
+                          sign="always"
+                        />
+                      </Stack>
+                    </Card>
+                  );
+                })}
+              </Grid>
+            ) : (
+              <Card>
+                <EmptyState
+                  icon={<TeamOutlined />}
+                  title="No groups yet"
+                  text="Create your first shared ledger, then invite people and add expenses."
+                  action={
+                    <Button
+                      icon={<PlusOutlined />}
+                      onClick={() => setAdding("group")}
+                    >
+                      Create a group
+                    </Button>
+                  }
+                />
+              </Card>
+            )}
+          </Section>
+
+          {walletRefs && (
+            <Section
+              title="Recent"
+              meta="Wallet entries and your group shares"
+              action={
+                <Button variant="ghost" size="sm" href="/activity">
+                  Activity
+                </Button>
+              }
+            >
+              <Card flush>
+                {!recent ? (
+                  <SkeletonRows count={4} />
+                ) : recent.length ? (
+                  <List aria-label="Recent transactions">
+                    {recent.map((entry) => {
+                      const row = describeEntry(entry, walletRefs);
+                      return (
+                        <li key={`${entry.kind}-${entry.id}`}>
+                          <ListRow
+                            href={row.href}
+                            onClick={
+                              row.href || entry.read_only
+                                ? undefined
+                                : () => setEditingEntry(entry.id)
+                            }
+                            leading={
+                              <span className={s.entryIcon} aria-hidden>
+                                {row.icon}
+                              </span>
+                            }
+                            title={row.title}
+                            meta={row.meta}
+                            trailing={
+                              <Amount
+                                minor={row.minor}
+                                currency={entry.currency}
+                                tone={row.dir}
+                                sign={row.dir === "neutral" ? "none" : "auto"}
+                              />
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </List>
+                ) : (
+                  <EmptyState
+                    icon={<WalletOutlined />}
+                    title="Nothing yet"
+                    text="Add a transaction or a group expense to see it here."
+                    action={
+                      <Button
+                        icon={<PlusOutlined />}
+                        onClick={() => setAdding("expense")}
+                      >
+                        Add expense
+                      </Button>
+                    }
+                  />
+                )}
+              </Card>
+            </Section>
+          )}
+        </Stack>
+      )}
+
+      {editingEntry && walletRefs && (
+        <TransactionEditor
+          transactionId={editingEntry}
+          accounts={walletRefs.accounts}
+          categories={walletRefs.categories}
+          tags={walletRefs.tags}
+          onClose={() => setEditingEntry(undefined)}
+          onSaved={() => {
+            setEditingEntry(undefined);
+            refreshWallet();
+          }}
+        />
+      )}
+      {adding && (
+        <QuickAddSheet
+          initial={adding}
+          groups={groups}
+          userId={user?.id || ""}
+          prefill={prefill}
+          onClose={closeAdd}
+          onDone={doneAdd}
+        />
+      )}
+    </>
   );
 }
 
-function QuickGroupModal({
-  onClose,
-  onDone,
-}: {
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const name = String(data.get("name") || "").trim();
-    if (!name) {
-      setError("Group name is required.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch<{ id: string }>("/api/v1/groups", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          description: data.get("description"),
-          currency: data.get("currency"),
-          group_type: data.get("group_type"),
-          information: data.get("information"),
-        }),
-      });
-      onDone();
-    } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not create the group.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      title="Create a new group"
-      subtitle="Choose a clear name and currency. You can invite people next."
-      onClose={onClose}
-    >
-      <form className="stack-form" onSubmit={submit}>
-        <label>
-          Group name
-          <input
-            name="name"
-            required
-            maxLength={100}
-            placeholder="Pokhara weekend"
-          />
-        </label>
-        <label>
-          Description
-          <input name="description" placeholder="What is this group for?" />
-        </label>
-        <div className="form-grid">
-          <label>
-            Currency
-            <select name="currency" defaultValue="NPR">
-              <option>NPR</option>
-              <option>USD</option>
-              <option>EUR</option>
-              <option>GBP</option>
-              <option>INR</option>
-              <option>AUD</option>
-              <option>CAD</option>
-            </select>
-          </label>
-          <label>
-            Group type
-            <select name="group_type" defaultValue="OTHER">
-              <option value="TRIP">Trip</option>
-              <option value="HOME">Home</option>
-              <option value="COUPLE">Couple</option>
-              <option value="EVENT">Event</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </label>
-        </div>
-        <label>
-          Group information
-          <textarea
-            name="information"
-            placeholder="House rules, payment details, or useful context"
-          />
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <button className="button primary full" disabled={busy}>
-          {busy ? "Creating…" : "Create group"}
-        </button>
-      </form>
-    </Modal>
-  );
-}
-
-/** "Across 4 groups and 3 friends": /me/balances also counts direct friend ledgers. */
-function ledgerSummary(groups: Group[], balance?: Balance): string {
-  const groupIds = new Set(groups.map((g) => g.id));
-  const direct = (balance?.data ?? []).filter(
-    (b) => !groupIds.has(b.group_id),
-  ).length;
-  const g = `${groups.length} ${groups.length === 1 ? "group" : "groups"}`;
-  return direct
-    ? `Across ${g} and ${direct} ${direct === 1 ? "friend" : "friends"}`
-    : `Across ${g}`;
+/** One ledger entry as a row: where it opens, what it says, which way the money went. */
+function describeEntry(
+  entry: LedgerEntry,
+  refs: {
+    accounts: { id: string; name: string }[];
+    categories: { id: string; name: string }[];
+  },
+) {
+  const category = entry.category_id
+    ? refs.categories.find((c) => c.id === entry.category_id)
+    : undefined;
+  const accountName = (id: string | null) =>
+    id
+      ? (refs.accounts.find((a) => a.id === id)?.name ?? "Deleted account")
+      : undefined;
+  const from = accountName(entry.account_id);
+  const to = accountName(entry.to_account_id);
+  const title =
+    entry.title ||
+    category?.name ||
+    (entry.type === "SETTLEMENT"
+      ? "Payment"
+      : entry.type.charAt(0) + entry.type.slice(1).toLowerCase());
+  const where =
+    entry.type === "TRANSFER"
+      ? `${from ?? "—"} → ${to ?? "—"}`
+      : entry.group_name
+        ? entry.group_name
+        : (from ??
+          (entry.kind === "GROUP_EXPENSE" ? "Not from an account" : "—"));
+  const what =
+    entry.type === "TRANSFER"
+      ? "Transfer"
+      : entry.type === "SETTLEMENT"
+        ? "Payment"
+        : (category?.name ?? (entry.source === "LOAN" ? "Loan" : undefined));
+  const date = entry.occurred_at ? formatDate(entry.occurred_at) : "Planned";
+  const share =
+    entry.kind === "GROUP_EXPENSE" && entry.total_amount != null
+      ? `your share of ${formatAmount(entry.total_amount, entry.currency)}`
+      : undefined;
+  const meta = [
+    date,
+    where,
+    what,
+    share,
+    entry.source === "ADJUSTMENT" && "Adjustment",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const dir = entryDirection(entry);
+  const minor =
+    dir === "out"
+      ? -Math.abs(entry.amount)
+      : dir === "in"
+        ? Math.abs(entry.amount)
+        : entry.amount;
+  // Entries owned elsewhere open their record; the user's own transactions open the editor.
+  const href = !entry.read_only
+    ? undefined
+    : entry.loan_id
+      ? `/wallet/loans/${entry.loan_id}`
+      : entry.kind === "GROUP_EXPENSE" && entry.expense_id
+        ? `/expenses/${entry.expense_id}`
+        : entry.group_id
+          ? `/groups/${entry.group_id}`
+          : undefined;
+  const icon =
+    entry.kind === "GROUP_EXPENSE" ? (
+      <TeamOutlined />
+    ) : entry.type === "SETTLEMENT" ? (
+      <SwapOutlined />
+    ) : (
+      <WalletOutlined />
+    );
+  return { title, meta, dir, minor, href, icon };
 }

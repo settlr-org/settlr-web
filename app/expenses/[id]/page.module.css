@@ -1,0 +1,67 @@
+.sentence {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font: var(--ui-body);
+  margin: 0;
+}
+.notes {
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  margin: 0;
+  white-space: pre-wrap;
+  max-width: 70ch;
+}
+.commentBody {
+  white-space: normal;
+  font: var(--ui-body);
+  overflow-wrap: anywhere;
+}
+.composer {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: stretch;
+}
+.composer > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+.glyph {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph);
+}
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fieldset {
+  border: 1px solid var(--st-border);
+  border-radius: var(--ui-radius-sm);
+  padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-4);
+  margin: 0;
+  min-width: 0;
+}
+.legend {
+  font: var(--ui-caption);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-muted-strong);
+  padding: 0 var(--ui-space-1);
+}

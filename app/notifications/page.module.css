@@ -1,0 +1,4 @@
+/* An unread row: a brand-coloured edge (the tile is brand toned in the page). */
+.unread {
+  box-shadow: inset var(--ui-space-1) 0 0 var(--st-notification-dot);
+}

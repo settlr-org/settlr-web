@@ -1,25 +1,39 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import Link from "../../../../components/HoverLink";
+import { useCallback, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  ArrowLeftOutlined,
   DeleteOutlined,
   EditOutlined,
+  MoreOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../../components/AppShell";
+import { PageTitle } from "../../../../components/shell/AppShell";
 import {
-  Empty,
+  Amount,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  LoadError,
-  Loading,
-  Panel,
-  PanelTitle,
-  useConfirmation,
-} from "../../../../components/UI";
+  formatAmount,
+  Grid,
+  IconButton,
+  InlineError,
+  List,
+  ListRow,
+  Menu,
+  PageHeader,
+  Progress,
+  Section,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  useConfirm,
+  useToast,
+} from "../../../../components/ui";
+import { usePageData } from "../../../../components/usePageData";
 import { apiFetch } from "../../../../lib/api";
-import { formatMoney } from "../../../../lib/wallet";
 import {
   Loan,
   LoanRecord,
@@ -38,8 +52,9 @@ import {
   LoanRecordModal,
 } from "../../../../components/wallet/LoanDialogs";
 import { ItemTile } from "../../../../components/wallet/icons";
-import { type LoadFailure, toLoadFailure } from "../../../../lib/errors";
 import { formatDate } from "../../../../lib/dates";
+import { plural } from "../../../../lib/format";
+import s from "./page.module.css";
 
 type Dialog =
   | { kind: "edit" }
@@ -50,52 +65,46 @@ const longDate = (iso: string) => formatDate(iso);
 export default function LoanDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const confirm = useConfirmation();
+  const confirm = useConfirm();
+  const toast = useToast();
   const { refs, error: refsError, reload } = useWalletRefs();
-  const [loan, setLoan] = useState<Loan>();
-  const [records, setRecords] = useState<LoanRecord[]>();
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
-  const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      apiFetch<Loan>(`/api/v1/loans/${id}`),
-      apiFetch<{ data: LoanRecord[] }>(`/api/v1/loans/${id}/records`),
-    ])
-      .then(([l, r]) => {
-        if (cancelled) return;
-        setLoan(l);
-        setRecords(
-          [...r.data].sort(
-            (a, b) =>
-              new Date(b.occurred_at).getTime() -
-              new Date(a.occurred_at).getTime(),
-          ),
-        );
-      })
-      .catch(
-        (cause) =>
-          !cancelled &&
-          setLoadFailure(toLoadFailure(cause, "Could not load this loan.")),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [id, reloadKey]);
+  const {
+    data,
+    loading,
+    failure,
+    reload: reloadLoan,
+  } = usePageData(
+    async () => {
+      const [loan, r] = await Promise.all([
+        apiFetch<Loan>(`/api/v1/loans/${id}`),
+        apiFetch<{ data: LoanRecord[] }>(`/api/v1/loans/${id}/records`),
+      ]);
+      return {
+        loan,
+        records: [...r.data].sort(
+          (a, b) =>
+            new Date(b.occurred_at).getTime() -
+            new Date(a.occurred_at).getTime(),
+        ),
+      };
+    },
+    [id],
+    "Could not load this loan.",
+  );
+  const loan = data?.loan;
+  const records = data?.records;
 
   const refresh = useCallback(
     (message?: string) => {
-      if (message) setNotice(message);
+      if (message) toast({ message });
       setError("");
-      setLoadFailure(null);
-      setReloadKey((k) => k + 1);
+      void reloadLoan();
       void reload();
     },
-    [reload],
+    [reload, reloadLoan, toast],
   );
 
   const removeLoan = async () => {
@@ -123,195 +132,231 @@ export default function LoanDetail() {
     accountId
       ? (accountsById[accountId]?.name ?? "Deleted account")
       : "No account";
+  const ready = Boolean(loan && records && refs && progress);
 
   return (
-    <AppShell
-      title={loan?.name || "Loan"}
-      eyebrow={loan ? `WALLET · ${words.kind.toUpperCase()}` : "WALLET · LOAN"}
-      description={
-        loan
-          ? `${words.kind} ${formatMoney(loan.amount, loan.currency)} on ${longDate(loan.occurred_at)}${loan.note ? ` · ${loan.note}` : ""}`
-          : "A loan and its repayments."
-      }
-      actions={
-        <button
-          className="button primary"
-          disabled={!loan || !refs}
-          onClick={() => setDialog({ kind: "record", type: "DECREASE" })}
-        >
-          <PlusOutlined /> Add record
-        </button>
-      }
-    >
-      <div className="detail-toolbar">
-        <Link href="/wallet/loans" className="back-link">
-          <ArrowLeftOutlined /> Loans
-        </Link>
-      </div>
-      {loadFailure && !loan ? (
-        <LoadError
-          failure={loadFailure}
-          retry={() => refresh()}
-          backHref="/wallet/loans"
-          backLabel="Back to loans"
-        />
-      ) : !loan || !records || !refs || !progress ? (
-        refsError ? (
-          <ErrorState message={refsError} retry={() => void reload()} />
-        ) : (
-          <Loading />
-        )
-      ) : (
-        <>
-          {error && <ErrorState message={error} />}
-          {notice && (
-            <div className="success-banner" role="status">
-              {notice}
-            </div>
-          )}
-          <div className="wallet-toolbar">
-            <span className="category-chip">
-              <ItemTile icon={loan.icon} color={loan.color} size="sm" />
-              <span
-                className={`loan-pill loan-pill-${loan.type.toLowerCase()}`}
-              >
-                {loan.paid_off ? "Paid off" : words.kind}
-              </span>
-            </span>
-            <div className="button-row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => setDialog({ kind: "record", type: "INCREASE" })}
-              >
-                <PlusOutlined /> {words.increase}
-              </button>
-              <button
-                type="button"
-                className="button"
-                onClick={() => setDialog({ kind: "edit" })}
-              >
-                <EditOutlined /> Edit
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                onClick={() => void removeLoan()}
-              >
-                <DeleteOutlined /> Delete
-              </button>
-            </div>
-          </div>
-          <section className="wallet-summary" aria-label="Loan summary">
-            <article className="wallet-total">
-              <div className="wallet-total-head">
-                <span>{loan.paid_off ? "Paid off" : words.remaining}</span>
-              </div>
-              <strong>{formatMoney(loan.remaining, loan.currency)}</strong>
-              <span
-                className="meter meter-band"
-                role="progressbar"
-                aria-label={`${progress.percent}% ${words.paid}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress.width}
-              >
-                <i style={{ width: `${progress.width}%` }} />
-              </span>
-              <p className="wallet-sub">
-                {progress.percent}% {words.paid}
-              </p>
-            </article>
-            <article className="wallet-stat">
-              <span>Total {words.kind.toLowerCase()}</span>
-              <strong>{formatMoney(loan.total, loan.currency)}</strong>
-              <small>Initial amount plus increases</small>
-            </article>
-            <article className="wallet-stat">
-              <span>{loan.type === "LEND" ? "Paid back" : "Repaid"}</span>
-              <strong className="amount-in">
-                {formatMoney(loan.paid, loan.currency)}
-              </strong>
-              <small>
-                {loan.records_count}{" "}
-                {loan.records_count === 1 ? "record" : "records"}
-              </small>
-            </article>
-          </section>
-          <Panel className="history-panel">
-            <PanelTitle
-              title="Records"
-              meta="Repayments and changes, newest first"
-              action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() =>
-                    setDialog({ kind: "record", type: "DECREASE" })
-                  }
-                >
-                  <PlusOutlined /> {words.decrease}
-                </button>
-              }
-            />
-            <ul className="record-list">
-              {records.map((r) => {
-                const decrease = r.type === "DECREASE";
-                // Cash direction from the user's side: a repayment of money
-                // they lent comes in; borrowing more comes in too.
-                const moneyIn = (loan.type === "LEND") === decrease;
-                return (
-                  <li key={r.id} className="record-row">
-                    <span className="planned-main">
-                      <button
-                        type="button"
-                        className="ledger-open"
-                        aria-label={`Edit record: ${decrease ? words.decrease : words.increase}, ${longDate(r.occurred_at)}`}
-                        onClick={() => setDialog({ kind: "record", record: r })}
-                      >
-                        {decrease ? words.decrease : words.increase}
-                      </button>
-                      <small>
-                        {longDate(r.occurred_at)} · {accountName(r.account_id)}
-                        {r.note ? ` · ${r.note}` : ""}
-                      </small>
-                    </span>
-                    <span
-                      className={`planned-amount ${moneyIn ? "amount-in" : "amount-out"}`}
-                    >
-                      {formatMoney(r.amount, loan.currency, {
-                        sign: moneyIn ? "+" : "-",
-                      })}
-                    </span>
-                  </li>
-                );
-              })}
-              <li className="record-row is-initial">
-                <span className="planned-main">
-                  <strong>Initial amount</strong>
-                  <small>
-                    {longDate(loan.occurred_at)} ·{" "}
-                    {accountName(loan.account_id)}
-                  </small>
-                </span>
-                <span className="planned-amount">
-                  {formatMoney(loan.amount, loan.currency)}
-                </span>
-              </li>
-            </ul>
-            {!records.length && (
-              <Empty
-                title="No records yet"
-                text={`Add a record each time money is ${loan.type === "LEND" ? "paid back to you" : "repaid"}.`}
+    <>
+      <PageTitle title={loan?.name || "Loan"} />
+      <PageHeader
+        title={loan?.name || "Loan"}
+        eyebrow={loan ? `Wallet · ${words.kind}` : "Wallet · Loan"}
+        description={
+          loan
+            ? `${words.kind} ${formatAmount(loan.amount, loan.currency)} on ${longDate(loan.occurred_at)}${loan.note ? ` · ${loan.note}` : ""}`
+            : "A loan and its repayments."
+        }
+        back={{ href: "/wallet/loans", label: "Loans" }}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              icon={<PlusOutlined />}
+              disabled={!ready}
+              onClick={() => setDialog({ kind: "record", type: "DECREASE" })}
+              data-testid="loan-add-record"
+            >
+              Add record
+            </Button>
+            {ready && (
+              <Menu
+                label="Loan actions"
+                items={[
+                  {
+                    label: words.increase,
+                    icon: <PlusOutlined />,
+                    onSelect: () =>
+                      setDialog({ kind: "record", type: "INCREASE" }),
+                  },
+                  {
+                    label: "Edit",
+                    icon: <EditOutlined />,
+                    onSelect: () => setDialog({ kind: "edit" }),
+                  },
+                  "separator",
+                  {
+                    label: "Delete",
+                    icon: <DeleteOutlined />,
+                    danger: true,
+                    onSelect: () => void removeLoan(),
+                  },
+                ]}
+                trigger={({ open: _open, ...props }) => (
+                  <IconButton
+                    label="More actions"
+                    icon={<MoreOutlined />}
+                    variant="secondary"
+                    {...props}
+                  />
+                )}
               />
             )}
-          </Panel>
+          </>
+        }
+      />
+
+      {failure && !loan ? (
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? () => refresh() : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/wallet/loans", label: "Back to loans" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : !ready ? (
+        refsError ? (
+          <Card>
+            <ErrorState message={refsError} retry={() => void reload()} />
+          </Card>
+        ) : (
+          <Stack gap={5}>
+            <Card hero>
+              <Stack gap={3}>
+                <Skeleton width="40%" height={16} />
+                <Skeleton width="60%" height={32} />
+                <Skeleton height={8} />
+              </Stack>
+            </Card>
+            <Card flush>
+              <SkeletonRows count={3} />
+            </Card>
+          </Stack>
+        )
+      ) : (
+        <Stack gap={5}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
+          )}
+          {failure && !loading && (
+            <InlineError
+              message={failure.message}
+              onDismiss={() => refresh()}
+            />
+          )}
+          <Card hero>
+            <div className={s.hero}>
+              <div className={s.heroHead}>
+                <ItemTile icon={loan!.icon} color={loan!.color} />
+                <span className={s.heroLabel}>
+                  {loan!.paid_off ? "Paid off" : words.remaining}
+                </span>
+                <Badge
+                  tone={
+                    loan!.paid_off
+                      ? "positive"
+                      : loan!.type === "LEND"
+                        ? "brand"
+                        : "warning"
+                  }
+                >
+                  {loan!.paid_off ? "Paid off" : words.kind}
+                </Badge>
+              </div>
+              <Amount
+                minor={loan!.remaining}
+                currency={loan!.currency}
+                size="display"
+              />
+              <Progress
+                value={progress!.width}
+                max={100}
+                label={`${progress!.percent}% ${words.paid}`}
+              />
+              <p className={s.heroSub}>
+                {progress!.percent}% {words.paid}
+              </p>
+            </div>
+          </Card>
+          <Grid min="200px">
+            <Card>
+              <Stat
+                label={`Total ${words.kind.toLowerCase()}`}
+                hint="Initial amount plus increases"
+                value={<Amount minor={loan!.total} currency={loan!.currency} />}
+              />
+            </Card>
+            <Card>
+              <Stat
+                label={loan!.type === "LEND" ? "Paid back" : "Repaid"}
+                hint={plural(loan!.records_count, "record")}
+                value={
+                  <Amount
+                    minor={loan!.paid}
+                    currency={loan!.currency}
+                    tone="in"
+                  />
+                }
+              />
+            </Card>
+          </Grid>
+          <Section
+            title="Records"
+            meta="Repayments and changes, newest first"
+            action={
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<PlusOutlined />}
+                onClick={() => setDialog({ kind: "record", type: "DECREASE" })}
+              >
+                {words.decrease}
+              </Button>
+            }
+          >
+            <Card flush>
+              <List aria-label="Records">
+                {records!.map((r) => {
+                  const decrease = r.type === "DECREASE";
+                  // Cash direction from the user's side: a repayment of money
+                  // they lent comes in; borrowing more comes in too.
+                  const moneyIn = (loan!.type === "LEND") === decrease;
+                  return (
+                    <li key={r.id}>
+                      <ListRow
+                        onClick={() => setDialog({ kind: "record", record: r })}
+                        aria-label={`Edit record: ${decrease ? words.decrease : words.increase}, ${longDate(r.occurred_at)}`}
+                        chevron
+                        title={decrease ? words.decrease : words.increase}
+                        meta={`${longDate(r.occurred_at)} · ${accountName(r.account_id)}${r.note ? ` · ${r.note}` : ""}`}
+                        trailing={
+                          <Amount
+                            minor={moneyIn ? r.amount : -r.amount}
+                            currency={loan!.currency}
+                            tone={moneyIn ? "in" : "out"}
+                            sign="always"
+                          />
+                        }
+                      />
+                    </li>
+                  );
+                })}
+                <li>
+                  <ListRow
+                    title="Initial amount"
+                    meta={`${longDate(loan!.occurred_at)} · ${accountName(loan!.account_id)}`}
+                    trailing={
+                      <Amount minor={loan!.amount} currency={loan!.currency} />
+                    }
+                  />
+                </li>
+              </List>
+              {!records!.length && (
+                <EmptyState
+                  title="No records yet"
+                  text={`Add a record each time money is ${loan!.type === "LEND" ? "paid back to you" : "repaid"}.`}
+                />
+              )}
+            </Card>
+          </Section>
           {dialog?.kind === "edit" && (
             <LoanFormModal
               loan={loan}
-              accounts={refs.accounts}
+              accounts={refs!.accounts}
               count={0}
-              baseCurrency={loan.currency}
+              baseCurrency={loan!.currency}
               onClose={() => setDialog(null)}
               onSaved={() => {
                 setDialog(null);
@@ -321,10 +366,10 @@ export default function LoanDetail() {
           )}
           {dialog?.kind === "record" && (
             <LoanRecordModal
-              loan={loan}
+              loan={loan!}
               record={dialog.record}
               initialType={dialog.type}
-              accounts={refs.accounts}
+              accounts={refs!.accounts}
               onClose={() => setDialog(null)}
               onSaved={(message) => {
                 setDialog(null);
@@ -332,8 +377,8 @@ export default function LoanDetail() {
               }}
             />
           )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+    </>
   );
 }

@@ -1,18 +1,36 @@
 "use client";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import Link from "../HoverLink";
 import {
   CalendarOutlined,
+  EditOutlined,
   ExclamationCircleOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { Modal, Panel, PanelTitle, useConfirmation } from "../UI";
+import {
+  Amount,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  FormActions,
+  IconButton,
+  InlineError,
+  Input,
+  List,
+  ListRow,
+  Section,
+  Select,
+  Sheet,
+  Stack,
+  formatAmount,
+  useConfirm,
+} from "../ui";
 import { apiFetch, ApiError } from "../../lib/api";
 import {
   Account,
   convertMinor,
   dateTimeInput,
-  formatMoney,
   minorToInput,
   Page,
   parseAmount,
@@ -39,17 +57,18 @@ import { formatDate } from "../../lib/dates";
 
 const shortDate = (iso: string) => formatDate(iso);
 
-function signedAmount(item: PlannedItem) {
-  const sign =
-    item.type === "INCOME" ? "+" : item.type === "EXPENSE" ? "-" : undefined;
+/** Sign and tone of a planned item from the user's side. */
+export function plannedDirection(type: PlannedItem["type"]) {
   return {
-    text: formatMoney(item.amount, item.currency, { sign }),
-    dir:
-      item.type === "INCOME"
-        ? "in"
-        : item.type === "EXPENSE"
-          ? "out"
-          : "neutral",
+    sign: type === "INCOME" ? ("always" as const) : ("none" as const),
+    minor: (amount: number) =>
+      type === "INCOME" ? amount : type === "EXPENSE" ? -amount : amount,
+    tone:
+      type === "INCOME"
+        ? ("in" as const)
+        : type === "EXPENSE"
+          ? ("out" as const)
+          : ("neutral" as const),
   };
 }
 
@@ -108,7 +127,7 @@ export function PayDialog({
       if (rate) {
         setAmountText(minorToInput(convertMinor(item.amount, rate.rate)));
         setRateNote(
-          `Converted from ${formatMoney(item.amount, item.currency)} (${rate.source === "override" ? "your rate" : "fetched rate"}).`,
+          `Converted from ${formatAmount(item.amount, item.currency)} (${rate.source === "override" ? "your rate" : "fetched rate"}).`,
         );
       } else
         setRateNote(
@@ -170,70 +189,78 @@ export function PayDialog({
 
   const verb = item.type === "INCOME" ? "Receive" : "Pay";
   return (
-    <Modal
+    <Sheet
       title={`${verb} “${item.title || "planned payment"}”`}
-      subtitle={`${cadenceLabel(item.plan)} · due ${item.due_at ? shortDate(item.due_at) : "—"}. Adjust anything that went differently.`}
+      description={`${cadenceLabel(item.plan)} · due ${item.due_at ? shortDate(item.due_at) : "—"}. Adjust anything that went differently.`}
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit} noValidate>
-        <AmountField
-          autoFocus
-          label="Amount"
-          currency={payCurrency}
-          value={amountText}
-          onChange={setAmountText}
-          hint={rateNote || undefined}
-        />
-        {(!item.account_id || converted) && (
-          <label>
-            {item.type === "INCOME" ? "Received into" : "Paid from"}
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-            >
-              <option value="">Choose an account</option>
-              {usable.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.currency}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {crossTransfer && (
+      <form onSubmit={submit} noValidate>
+        <Stack gap={4}>
           <AmountField
-            label="Amount received"
-            currency={toAccount!.currency}
-            value={toAmountText}
-            onChange={setToAmountText}
+            autoFocus
+            label="Amount"
+            currency={payCurrency}
+            value={amountText}
+            onChange={setAmountText}
+            hint={rateNote || undefined}
           />
-        )}
-        <label>
-          Date and time
-          <input
-            type="datetime-local"
-            value={when}
-            onChange={(e) => setWhen(e.target.value)}
-            required
+          {(!item.account_id || converted) && (
+            <Field
+              label={item.type === "INCOME" ? "Received into" : "Paid from"}
+            >
+              {(a) => (
+                <Select
+                  {...a}
+                  name="account_id"
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
+                  <option value="">Choose an account</option>
+                  {usable.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} · {a.currency}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {crossTransfer && (
+            <AmountField
+              label="Amount received"
+              currency={toAccount!.currency}
+              value={toAmountText}
+              onChange={setToAmountText}
+            />
+          )}
+          <Field label="Date and time">
+            {(a) => (
+              <Input
+                {...a}
+                type="datetime-local"
+                name="occurred_at"
+                value={when}
+                onChange={(e) => setWhen(e.target.value)}
+                required
+              />
+            )}
+          </Field>
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                Record {item.type === "INCOME" ? "income" : "payment"}
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
           />
-        </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="button full" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="button primary full" disabled={busy}>
-            {busy
-              ? "Saving…"
-              : `Record ${item.type === "INCOME" ? "income" : "payment"}`}
-          </button>
-        </div>
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -273,7 +300,7 @@ export function PlannedPanel({
   title?: string;
   onChanged: (message: string) => void;
 }) {
-  const confirm = useConfirmation();
+  const confirm = useConfirm();
   const [lists, setLists] = useState<PlannedLists>({ upcoming, overdue });
   const [paying, setPaying] = useState<PlannedItem>();
   const [editing, setEditing] = useState<PlannedItem>();
@@ -409,7 +436,7 @@ export function PlannedPanel({
     return null;
 
   const row = (item: PlannedItem, late: boolean) => {
-    const amount = signedAmount(item);
+    const direction = plannedDirection(item.type);
     const from = item.account_id
       ? accountsById[item.account_id]?.name
       : undefined;
@@ -425,136 +452,151 @@ export function PlannedPanel({
       : undefined;
     const name =
       item.title || item.plan?.title || category || "Planned payment";
+    const verb = item.type === "INCOME" ? "Receive" : "Pay";
     return (
-      <li
-        key={item.id}
-        className={late ? "planned-row is-late" : "planned-row"}
-      >
-        <span className="planned-icon" aria-hidden="true">
-          {late ? <ExclamationCircleOutlined /> : <CalendarOutlined />}
-        </span>
-        <span className="planned-main">
-          <button
-            type="button"
-            className="ledger-open"
-            onClick={() => setEditing(item)}
-            aria-label={`Edit ${name}`}
-          >
-            {name}
-          </button>
-          <small>
-            <span className={late ? "planned-late" : undefined}>
-              {dueLabel(item.due_at, new Date())}
-            </span>
-            {" · "}
-            {cadenceLabel(item.plan)} · {where}
-          </small>
-        </span>
-        <span className={`planned-amount amount-${amount.dir}`}>
-          {amount.text}
-        </span>
-        <span className="planned-actions">
-          <button
-            type="button"
-            className="button pill-button"
-            disabled={Boolean(busy)}
-            onClick={() => setPaying(item)}
-            aria-label={`${item.type === "INCOME" ? "Receive" : "Pay"} ${name}`}
-          >
-            {item.type === "INCOME" ? "Receive" : "Pay"}
-          </button>
-          <button
-            type="button"
-            className="text-button"
-            disabled={Boolean(busy)}
-            onClick={() => void skip(item)}
-            aria-label={`Skip ${name}`}
-          >
-            {busy === item.id ? "Skipping…" : "Skip"}
-          </button>
-        </span>
+      <li key={item.id}>
+        <ListRow
+          leading={
+            <Badge tone={late ? "negative" : "neutral"}>
+              {late ? <ExclamationCircleOutlined /> : <CalendarOutlined />}
+            </Badge>
+          }
+          title={name}
+          meta={`${dueLabel(item.due_at, new Date())} · ${cadenceLabel(item.plan)} · ${where}`}
+          trailing={
+            <>
+              <Amount
+                minor={direction.minor(item.amount)}
+                currency={item.currency}
+                tone={direction.tone}
+                sign={direction.sign}
+              />
+              <Stack direction="row" gap={1} align="center">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={Boolean(busy)}
+                  onClick={() => setPaying(item)}
+                  aria-label={`${verb} ${name}`}
+                >
+                  {verb}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={Boolean(busy)}
+                  onClick={() => void skip(item)}
+                  aria-label={`Skip ${name}`}
+                >
+                  {busy === item.id ? "Skipping…" : "Skip"}
+                </Button>
+                <IconButton
+                  size="sm"
+                  label={`Edit ${name}`}
+                  icon={<EditOutlined />}
+                  onClick={() => setEditing(item)}
+                />
+              </Stack>
+            </>
+          }
+        />
       </li>
     );
   };
 
   return (
-    <Panel className="planned-panel">
-      <PanelTitle
-        title={title}
-        meta={
-          overdueShown.length || upcomingShown.length
-            ? [
-                overdueShown.length ? `${overdueShown.length} overdue` : "",
-                upcomingShown.length
-                  ? `${upcomingShown.length} coming up this period`
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "Nothing waiting this period"
-        }
-        action={
-          <Link className="text-button" href="/wallet/planned">
-            Planned
-          </Link>
-        }
-      />
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      {undo && (
-        <p className="planned-status" role="status">
-          {undo.message}{" "}
-          <button type="button" className="text-button" onClick={undoSkip}>
-            Undo
-          </button>
-        </p>
-      )}
-      {status && !undo && (
-        <p className="planned-status" role="status">
-          {status}
-        </p>
-      )}
-      {overdueShown.length > 0 && (
-        <section aria-label="Overdue" className="planned-section">
-          <div className="planned-section-head">
-            <h3>Overdue</h3>
-            <button
-              type="button"
-              className="text-button danger-text"
-              disabled={Boolean(busy)}
-              onClick={() => void skipAll()}
-            >
-              {busy === "all" ? "Skipping…" : "Skip all overdue"}
-            </button>
+    <Section
+      title={title}
+      meta={
+        overdueShown.length || upcomingShown.length
+          ? [
+              overdueShown.length ? `${overdueShown.length} overdue` : "",
+              upcomingShown.length
+                ? `${upcomingShown.length} coming up this period`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "Nothing waiting this period"
+      }
+      action={
+        <Button size="sm" variant="ghost" href="/wallet/planned">
+          Planned
+        </Button>
+      }
+    >
+      <Stack gap={3}>
+        {error && (
+          <InlineError message={error} onDismiss={() => setError("")} />
+        )}
+        {undo && (
+          <div role="status">
+            <Card tone="muted">
+              <Stack
+                direction="row"
+                justify="space-between"
+                align="center"
+                gap={3}
+                wrap
+              >
+                <span>{undo.message}</span>
+                <Button size="sm" onClick={undoSkip}>
+                  Undo
+                </Button>
+              </Stack>
+            </Card>
           </div>
-          <ul className="planned-list">
-            {overdueShown.map((i) => row(i, true))}
-          </ul>
-        </section>
-      )}
-      {upcomingShown.length > 0 && (
-        <section aria-label="Upcoming" className="planned-section">
-          {overdueShown.length > 0 && (
-            <div className="planned-section-head">
-              <h3>Upcoming</h3>
-            </div>
-          )}
-          <ul className="planned-list">
-            {upcomingShown.map((i) => row(i, false))}
-          </ul>
-        </section>
-      )}
-      {!overdueShown.length && !upcomingShown.length && (
-        <p className="muted-copy planned-empty">
-          Rent, salary, subscriptions — plan them once and pay with a tap.{" "}
-          <Link href="/wallet/planned?new=1" className="inline-link">
-            <PlusOutlined /> Plan a payment
-          </Link>
-        </p>
-      )}
+        )}
+        {status && !undo && (
+          <div role="status">
+            <Card tone="muted">{status}</Card>
+          </div>
+        )}
+        {overdueShown.length > 0 && (
+          <Section
+            title="Overdue"
+            action={
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={Boolean(busy)}
+                onClick={() => void skipAll()}
+              >
+                {busy === "all" ? "Skipping…" : "Skip all overdue"}
+              </Button>
+            }
+          >
+            <Card flush>
+              <List aria-label="Overdue">
+                {overdueShown.map((i) => row(i, true))}
+              </List>
+            </Card>
+          </Section>
+        )}
+        {upcomingShown.length > 0 && (
+          <Section title={overdueShown.length > 0 ? "Upcoming" : undefined}>
+            <Card flush>
+              <List aria-label="Upcoming">
+                {upcomingShown.map((i) => row(i, false))}
+              </List>
+            </Card>
+          </Section>
+        )}
+        {!overdueShown.length && !upcomingShown.length && (
+          <Card>
+            <EmptyState
+              icon={<CalendarOutlined />}
+              title="Nothing planned this period"
+              text="Rent, salary, subscriptions — plan them once and pay with a tap."
+              action={
+                <Button icon={<PlusOutlined />} href="/wallet/planned?new=1">
+                  Plan a payment
+                </Button>
+              }
+            />
+          </Card>
+        )}
+      </Stack>
       {paying && (
         <PayDialog
           item={paying}
@@ -599,6 +641,6 @@ export function PlannedPanel({
           }}
         />
       )}
-    </Panel>
+    </Section>
   );
 }

@@ -6,7 +6,6 @@ import {
   customPeriod,
   entryDirection,
   evaluateExpression,
-  formatMoney,
   isExpression,
   minorToInput,
   moveItem,
@@ -20,6 +19,7 @@ import {
   toMinor,
   transferToAmount,
 } from "../lib/wallet";
+import { formatAmount } from "../components/ui/Data";
 
 describe("expression evaluator", () => {
   it.each([
@@ -136,26 +136,24 @@ describe("period logic with month_start_day", () => {
   });
 });
 
-describe("money formatting", () => {
+describe("money formatting (components/ui formatAmount)", () => {
   it("always shows the currency code and two decimals", () => {
-    expect(formatMoney(123456, "USD")).toMatch(/USD\s?1,234\.56/);
-    expect(formatMoney(5, "NPR")).toMatch(/NPR\s?0\.05/);
+    expect(formatAmount(123456, "USD")).toMatch(/USD\s?1,234\.56/);
+    expect(formatAmount(5, "NPR")).toMatch(/NPR\s?0\.05/);
   });
 
   it("signs explicitly with a real minus sign", () => {
-    expect(formatMoney(-2500, "EUR")).toMatch(/^− EUR\s?25\.00$/);
-    expect(formatMoney(2500, "EUR", { sign: "+" })).toMatch(/^\+ EUR/);
-    expect(formatMoney(2500, "EUR", { sign: "-" })).toMatch(/^− EUR/);
-    expect(formatMoney(2500, "EUR", { sign: "always" })).toMatch(/^\+ /);
-    expect(formatMoney(0, "EUR", { sign: "always" })).toMatch(/^EUR/);
-  });
-
-  it("masks hidden balances but keeps the currency", () => {
-    expect(formatMoney(999, "NPR", { hidden: true })).toBe("NPR •••••");
+    expect(formatAmount(-2500, "EUR")).toMatch(/^EUR\s?25\.00$/);
+    expect(formatAmount(-2500, "EUR", { sign: "auto" })).toMatch(
+      /^− EUR\s?25\.00$/,
+    );
+    expect(formatAmount(2500, "EUR", { sign: "auto" })).toMatch(/^EUR/);
+    expect(formatAmount(2500, "EUR", { sign: "always" })).toMatch(/^\+ /);
+    expect(formatAmount(0, "EUR", { sign: "always" })).toMatch(/^EUR/);
   });
 
   it("falls back for unknown currency codes", () => {
-    expect(formatMoney(150, "ZZZZ")).toBe("ZZZZ 1.50");
+    expect(formatAmount(150, "ZZZZ")).toBe("ZZZZ 1.50");
   });
 });
 

@@ -1,0 +1,58 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-6) var(--ui-space-4);
+  background: var(--st-canvas);
+  color: var(--st-ink);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font: var(--ui-title);
+  color: var(--st-ink);
+  margin-bottom: var(--ui-space-4);
+}
+.mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--st-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.markCircle {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--st-on-brand);
+}
+.eyebrow {
+  font: var(--ui-caption);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--st-muted);
+}
+.title {
+  font: var(--ui-display);
+  color: var(--st-ink);
+  max-width: 24ch;
+}
+.copy {
+  font: var(--ui-body);
+  color: var(--st-muted);
+  max-width: 44ch;
+}
+.actions {
+  display: flex;
+  gap: var(--ui-space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: var(--ui-space-2);
+}

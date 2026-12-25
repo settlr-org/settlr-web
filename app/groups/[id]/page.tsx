@@ -1,92 +1,96 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
 import {
-  ArrowLeftOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
-  DollarOutlined,
+  EllipsisOutlined,
   PlusOutlined,
-  SearchOutlined,
   SettingOutlined,
   SwapOutlined,
   UserAddOutlined,
 } from "@ant-design/icons";
-import Link from "../../../components/HoverLink";
-import { AppShell } from "../../../components/AppShell";
+import { useParams } from "next/navigation";
+import { type FormEvent, useMemo, useState } from "react";
 import {
-  Empty,
-  ErrorState,
-  Loading,
-  LoadError,
-  Modal,
-  Panel,
-  PanelTitle,
-  useConfirmation,
-} from "../../../components/UI";
-import { buildSplits, type SplitMode, toMinor } from "../../../lib/splits";
-import { apiFetch } from "../../../lib/api";
-import {
-  Debt,
-  Expense,
-  Friend,
-  Group,
-  Member,
-  money,
-  initials,
-  todayISO,
-} from "../../../lib/types";
+  ExpenseFields,
+  useExpenseDraft,
+} from "../../../components/ExpenseForm";
 import { useSession } from "../../../components/SessionProvider";
+import { PageTitle } from "../../../components/shell/AppShell";
+import {
+  Amount,
+  AmountInput,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  FormActions,
+  Grid,
+  IconButton,
+  InlineError,
+  Input,
+  List,
+  ListRow,
+  Menu,
+  PageHeader,
+  Section,
+  Select,
+  Sheet,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  Tabs,
+  formatAmount,
+  useConfirm,
+  useToast,
+} from "../../../components/ui";
+import { usePageData } from "../../../components/usePageData";
 import {
   AccountSelect,
   useAccounts,
 } from "../../../components/wallet/AccountSelect";
-import { type LoadFailure, toLoadFailure } from "../../../lib/errors";
-import { plural } from "../../../lib/format";
+import { apiDownload, apiFetch } from "../../../lib/api";
 import { formatDate } from "../../../lib/dates";
+import { plural } from "../../../lib/format";
+import { participantAmount } from "../../../lib/splits";
+import {
+  type Debt,
+  type Expense,
+  type Friend,
+  type Group,
+  type Member,
+  type Settlement,
+  labelize,
+} from "../../../lib/types";
+import s from "./page.module.css";
+
 type GroupBalances = {
   data: { user_id: string; amount: number }[];
   currency: string;
 };
-type Settlement = {
-  id: string;
-  from_user: string;
-  to_user: string;
-  amount: number;
-  currency: string;
-  note?: string;
-  settled_at: string;
-  /** The caller's linked wallet account (payer or receiver side), or null. */
-  account_id?: string | null;
-};
-type Tab = "expenses" | "balances" | "members" | "settlements";
+type Tab = "expenses" | "balances" | "settlements";
+type SheetKind = "expense" | "settle" | "member" | null;
+
+const splitLabel = (mode: string) => `${labelize(mode || "EQUAL")} split`;
+
 export default function GroupDetail() {
-  const requestConfirmation = useConfirmation();
   const { id } = useParams<{ id: string }>();
   const { user } = useSession();
-  const [group, setGroup] = useState<Group>();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [balances, setBalances] = useState<GroupBalances>();
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [settlements, setSettlements] = useState<Settlement[]>([]);
-  const [editingSettlement, setEditingSettlement] = useState<Settlement>();
+  const confirm = useConfirm();
+  const toast = useToast();
   const [tab, setTab] = useState<Tab>("expenses");
-  const [modal, setModal] = useState<"expense" | "settle" | "member" | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [sheet, setSheet] = useState<SheetKind>(null);
+  const [editingSettlement, setEditingSettlement] = useState<Settlement>();
+  const [presetDebt, setPresetDebt] = useState<Debt>();
+  const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState("");
-  const walletAccounts = useAccounts();
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setLoadFailure(null);
-      const [g, m, f, e, b, d, s] = await Promise.all([
+  const { data, loading, failure, reload } = usePageData(
+    async () => {
+      const [g, m, f, e, b, d, st] = await Promise.all([
         apiFetch<Group>(`/api/v1/groups/${id}`),
         apiFetch<{ data: Member[] }>(`/api/v1/groups/${id}/members`),
         apiFetch<{ data: Friend[] }>("/api/v1/friends"),
@@ -99,440 +103,546 @@ export default function GroupDetail() {
           `/api/v1/groups/${id}/settlements?limit=100`,
         ),
       ]);
-      setGroup(g);
-      setMembers(m.data);
-      setFriends(f.data);
-      setExpenses(e.data);
-      setBalances(b);
-      setDebts(d.data);
-      setSettlements(s.data);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to open this group."));
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return {
+        group: g,
+        members: m.data,
+        friends: f.data,
+        expenses: e.data,
+        balances: b,
+        debts: d.data,
+        settlements: st.data,
+      };
+    },
+    [id],
+    "Unable to open this group.",
+  );
+  const group = data?.group;
+  const members = useMemo(() => data?.members ?? [], [data]);
+  const expenses = data?.expenses ?? [];
+  const debts = data?.debts ?? [];
+  const settlements = data?.settlements ?? [];
+  const currency = group?.currency || "NPR";
   const names = useMemo(
     () => Object.fromEntries(members.map((m) => [m.id, m.name])),
     [members],
   );
+  const nameOf = (userId: string) => names[userId] || userId;
+  const balanceOf = (userId: string) =>
+    data?.balances?.data.find((x) => x.user_id === userId)?.amount ?? 0;
+  const mine = user ? balanceOf(user.id) : 0;
   const visibleExpenses = expenses.filter((expense) =>
     expense.description.toLowerCase().includes(search.toLowerCase()),
   );
-  const removeExpense = async (expense: Expense) => {
+
+  const openSettle = (settlement?: Settlement, debt?: Debt) => {
+    setEditingSettlement(settlement);
+    setPresetDebt(debt);
+    setSheet("settle");
+  };
+  const closeSheet = () => {
+    setSheet(null);
+    setEditingSettlement(undefined);
+    setPresetDebt(undefined);
+  };
+  const done = (message: string) => {
+    closeSheet();
+    toast({ message });
+    void reload();
+  };
+  const removeSettlement = async (settlement: Settlement) => {
     if (
-      !(await requestConfirmation({
-        title: "Delete expense?",
-        description: `“${expense.description}” will be permanently removed.`,
-        confirmLabel: "Delete expense",
+      !(await confirm({
+        title: "Delete settlement?",
+        description: "This settlement will be permanently removed.",
+        confirmLabel: "Delete settlement",
         danger: true,
       }))
     )
       return;
     try {
-      await apiFetch(`/api/v1/expenses/${expense.id}`, { method: "DELETE" });
-      await load();
+      await apiFetch(`/api/v1/settlements/${settlement.id}`, {
+        method: "DELETE",
+      });
+      toast({ message: "Settlement deleted." });
+      await reload();
     } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not delete expense.");
+      setActionError(
+        x instanceof Error ? x.message : "Could not delete settlement.",
+      );
     }
   };
-  if (loadFailure)
-    return (
-      <AppShell
-        title="Group"
-        description="We couldn't load this page."
-        actions={<></>}
-      >
-        <LoadError
-          failure={loadFailure}
-          retry={() => void load()}
-          backHref="/groups"
-          backLabel="All groups"
-        />
-      </AppShell>
-    );
-  if (loading)
-    return (
-      <AppShell title="Group" description="Loading the shared ledger…">
-        <Loading />
-      </AppShell>
-    );
+
+  const title = group?.name || "Group";
+  const description = group
+    ? `${labelize(group.group_type || "OTHER")} · ${plural(members.length, "member")} · ${group.currency}`
+    : "Loading the shared ledger…";
+
   return (
-    <AppShell
-      title={group?.name || "Group"}
-      eyebrow={`${group?.group_type || "SHARED"} · ${group?.currency || "NPR"}`}
-      description={group?.description || "A shared Settlr ledger."}
-      actions={
-        <div className="top-action-pair">
-          <button
-            className="button"
-            onClick={() => {
-              setEditingSettlement(undefined);
-              setModal("settle");
-            }}
-          >
-            <SwapOutlined /> Settle up
-          </button>
-          <button
-            className="button primary"
-            onClick={() => setModal("expense")}
-          >
-            <PlusOutlined /> Add expense
-          </button>
-        </div>
-      }
-    >
-      <div className="detail-toolbar">
-        <Link href="/groups" className="back-link">
-          <ArrowLeftOutlined /> All groups
-        </Link>
-        <Link href={`/groups/${id}/manage`} className="text-button">
-          <SettingOutlined /> Manage group
-        </Link>
-      </div>
-      {error && <ErrorState message={error} retry={load} />}
-      <section className="group-summary">
-        <div>
-          <span>GROUP SPENDING</span>
-          <strong>
-            {money(
-              expenses.reduce((n, e) => n + e.amount, 0),
-              group?.currency,
-            )}
-          </strong>
-          <small>{plural(expenses.length, "expense")} recorded</small>
-        </div>
-        <div>
-          <span>YOUR BALANCE</span>
-          {(() => {
-            const amt =
-              balances?.data.find((x) => x.user_id === user?.id)?.amount ?? 0;
-            return (
-              <>
-                <strong className={amt < 0 ? "negative" : ""}>
-                  {money(Math.abs(amt), group?.currency)}
-                </strong>
-                <p className="balance-sentence">
-                  {amt > 0
-                    ? `You are owed ${money(amt, group?.currency)}`
-                    : amt < 0
-                      ? `You owe ${money(Math.abs(amt), group?.currency)}`
-                      : "You’re settled — no one owes anything"}
-                </p>
-              </>
-            );
-          })()}
-          <small>
-            {debts.length
-              ? `${debts.length} payment${debts.length === 1 ? "" : "s"} to settle`
-              : "Everyone is settled"}
-          </small>
-        </div>
-        <div className="member-stack">
-          {members.slice(0, 4).map((m) => (
-            <i key={m.id}>{initials(m.name)}</i>
-          ))}
-          <b>{plural(members.length, "member")}</b>
-        </div>
-      </section>
-      <div className="tabs" role="tablist">
-        {(["expenses", "balances", "members", "settlements"] as Tab[]).map(
-          (x) => (
-            <button
-              key={x}
-              role="tab"
-              aria-selected={tab === x}
-              className={tab === x ? "active" : ""}
-              onClick={() => setTab(x)}
-            >
-              {x === "settlements" ? "payments" : x}
-            </button>
-          ),
+    <>
+      <PageTitle title={title} />
+      <PageHeader
+        back={{ href: "/groups", label: "Groups" }}
+        title={title}
+        description={description}
+        actions={
+          group && (
+            <>
+              <Button icon={<SwapOutlined />} onClick={() => openSettle()}>
+                Settle up
+              </Button>
+              <Button
+                variant="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setSheet("expense")}
+                data-testid="group-add-expense"
+              >
+                Add expense
+              </Button>
+              <Menu
+                label="More actions"
+                items={[
+                  {
+                    label: "Manage group",
+                    icon: <SettingOutlined />,
+                    href: `/groups/${id}/manage`,
+                  },
+                  {
+                    label: "Add member",
+                    icon: <UserAddOutlined />,
+                    onSelect: () => setSheet("member"),
+                  },
+                  "separator",
+                  {
+                    label: "Export CSV",
+                    icon: <DownloadOutlined />,
+                    onSelect: () =>
+                      void apiDownload(
+                        `/api/v1/groups/${id}/export.csv`,
+                        `${group.name}.csv`,
+                      ),
+                  },
+                  {
+                    label: "Export JSON",
+                    icon: <DownloadOutlined />,
+                    onSelect: () =>
+                      void apiDownload(
+                        `/api/v1/groups/${id}/export.json`,
+                        `${group.name}.json`,
+                      ),
+                  },
+                ]}
+                trigger={({ open: _open, ...props }) => (
+                  <IconButton
+                    label="More"
+                    icon={<EllipsisOutlined />}
+                    {...props}
+                  />
+                )}
+              />
+            </>
+          )
+        }
+      >
+        {group && (
+          <Tabs
+            label="Group views"
+            value={tab}
+            onChange={setTab}
+            className={s.tabs}
+            tabs={[
+              { id: "expenses", label: "Expenses", count: expenses.length },
+              { id: "balances", label: "Balances" },
+              {
+                id: "settlements",
+                label: "Settlements",
+                count: settlements.length,
+              },
+            ]}
+          />
         )}
-      </div>
-      {tab === "expenses" && (
-        <Panel>
-          <PanelTitle
-            title="Expenses"
-            meta={`${plural(expenses.length, "entry", "entries")}`}
-            action={
-              <label className="mini-search">
-                <SearchOutlined />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search expenses"
+      </PageHeader>
+
+      {loading ? (
+        <Stack gap={5}>
+          <Card hero>
+            <Grid min="200px">
+              {[0, 1, 2].map((i) => (
+                <Stack key={i} gap={2}>
+                  <Skeleton width="40%" height={14} />
+                  <Skeleton width="70%" height={28} />
+                  <Skeleton width="55%" height={14} />
+                </Stack>
+              ))}
+            </Grid>
+          </Card>
+          <Card flush>
+            <SkeletonRows count={5} />
+          </Card>
+        </Stack>
+      ) : failure ? (
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? reload : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/groups", label: "All groups" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : (
+        group && (
+          <Stack gap={5}>
+            {actionError && (
+              <InlineError
+                message={actionError}
+                onDismiss={() => setActionError("")}
+              />
+            )}
+
+            <Card hero>
+              <Grid min="200px">
+                <Stat
+                  label="Your balance"
+                  value={
+                    <Amount
+                      minor={mine}
+                      currency={currency}
+                      tone="auto"
+                      sign="auto"
+                      size="title"
+                    />
+                  }
+                  hint={
+                    mine > 0
+                      ? `You are owed ${formatAmount(mine, currency)}`
+                      : mine < 0
+                        ? `You owe ${formatAmount(Math.abs(mine), currency)}`
+                        : "You’re settled — no one owes anything"
+                  }
                 />
-              </label>
-            }
-          />
-          {visibleExpenses.map((e) => (
-            <article className="expense-line" key={e.id}>
-              <span className="expense-category">
-                <DollarOutlined />
-              </span>
-              <div>
-                <h3>{e.description}</h3>
-                <p>
-                  Paid by {names[e.paid_by] || "group member"} ·{" "}
-                  {formatDate(e.expense_date)}
-                </p>
-              </div>
-              <div>
-                <strong>{money(e.amount, e.currency)}</strong>
-                <small>{(e.split_mode ?? "equal").toLowerCase()} split</small>
-              </div>
-              <Link
-                className="row-action"
-                href={`/expenses/${e.id}`}
-                aria-label={`Edit ${e.description}`}
-              >
-                <EditOutlined />
-              </Link>
-              <button
-                className="row-action"
-                onClick={() => void removeExpense(e)}
-                aria-label={`Delete ${e.description}`}
-              >
-                <DeleteOutlined />
-              </button>
-            </article>
-          ))}
-          {!expenses.length && (
-            <Empty
-              text="Add the first expense to begin calculating balances."
-              action={
-                <button
-                  className="button primary"
-                  onClick={() => setModal("expense")}
-                >
-                  <PlusOutlined /> Add expense
-                </button>
-              }
-            />
-          )}
-        </Panel>
-      )}
-      {tab === "balances" && (
-        <Panel>
-          <PanelTitle
-            title="Suggested repayments"
-            meta="Simplified to the fewest useful payments"
-            action={
-              <button
-                className="text-button"
-                onClick={() => setModal("settle")}
-              >
-                <SwapOutlined /> Settle up
-              </button>
-            }
-          />
-          {debts.map((d, i) => (
-            <article
-              className="debt-line"
-              key={`${d.from_user}-${d.to_user}-${i}`}
-            >
-              <span className="avatar soft">
-                {initials(names[d.from_user])}
-              </span>
-              <div>
-                <strong>{names[d.from_user]}</strong>
-                <p>pays {names[d.to_user]}</p>
-              </div>
-              <SwapOutlined />
-              <strong>{money(d.amount, group?.currency)}</strong>
-            </article>
-          ))}
-          {!debts.length && (
-            <Empty
-              title="All settled"
-              text="There are no outstanding balances in this group."
-            />
-          )}
-        </Panel>
-      )}
-      {tab === "members" && (
-        <Panel>
-          <PanelTitle
-            title="Members"
-            meta={`${plural(members.length, "person", "people")}`}
-            action={
-              <button
-                className="text-button"
-                onClick={() => setModal("member")}
-              >
-                <UserAddOutlined /> Add member
-              </button>
-            }
-          />
-          {members.map((m) => (
-            <article className="member-line" key={m.id}>
-              <span className="avatar soft">{initials(m.name)}</span>
-              <div>
-                <strong>{m.name}</strong>
-                <small>{m.role.toLowerCase()}</small>
-              </div>
-              <strong
-                className={
-                  (balances?.data.find((x) => x.user_id === m.id)?.amount ??
-                    0) < 0
-                    ? "negative"
-                    : ""
+                <Stat
+                  label="Group spending"
+                  value={
+                    <Amount
+                      minor={expenses.reduce((n, e) => n + e.amount, 0)}
+                      currency={currency}
+                      size="title"
+                    />
+                  }
+                  hint={`${plural(expenses.length, "expense")} recorded`}
+                />
+                <Stat
+                  label="Members"
+                  value={
+                    <span className={s.memberStack}>
+                      {members.slice(0, 4).map((m) => (
+                        <Avatar key={m.id} name={m.name} size={32} />
+                      ))}
+                      <span>{members.length}</span>
+                    </span>
+                  }
+                  hint={
+                    debts.length
+                      ? `${plural(debts.length, "payment")} to settle`
+                      : "Everyone is settled"
+                  }
+                />
+              </Grid>
+            </Card>
+
+            {tab === "expenses" && (
+              <Section
+                title="Expenses"
+                meta={plural(expenses.length, "entry", "entries")}
+                action={
+                  expenses.length > 0 && (
+                    <Input
+                      type="search"
+                      aria-label="Search expenses"
+                      placeholder="Search expenses"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      className={s.search}
+                    />
+                  )
                 }
               >
-                {money(
-                  balances?.data.find((x) => x.user_id === m.id)?.amount ?? 0,
-                  group?.currency,
-                )}
-              </strong>
-            </article>
-          ))}
-        </Panel>
-      )}
-      {tab === "settlements" && (
-        <Panel>
-          <PanelTitle
-            title="Payments"
-            meta={`${plural(settlements.length, "recorded payment")}`}
-          />
-          {settlements.map((s) => (
-            <article className="expense-line" key={s.id}>
-              <span className="expense-category">
-                <SwapOutlined />
-              </span>
-              <div>
-                <h3>
-                  {names[s.from_user]} paid {names[s.to_user]}
-                </h3>
-                <p>
-                  {s.note || "Payment"} · {formatDate(s.settled_at)}
-                </p>
-                {(s.from_user === user?.id || s.to_user === user?.id) &&
-                  walletAccounts.length > 0 && (
-                    <div className="settlement-link">
-                      <AccountSelect
-                        label={
-                          s.from_user === user?.id
-                            ? "Paid from"
-                            : "Received into"
-                        }
-                        value={s.account_id || ""}
-                        accounts={walletAccounts}
-                        currency={s.currency}
-                        onChange={async (accountId) => {
-                          try {
-                            await apiFetch(
-                              `/api/v1/settlements/${s.id}/account`,
-                              {
-                                method: "PUT",
-                                body: JSON.stringify({
-                                  account_id: accountId || null,
-                                }),
-                              },
-                            );
-                            await load();
-                          } catch (x) {
-                            setError(
-                              x instanceof Error
-                                ? x.message
-                                : "Could not link the account.",
-                            );
-                          }
-                        }}
-                      />
-                    </div>
+                <Card flush>
+                  {expenses.length ? (
+                    <List aria-label="Expenses">
+                      {visibleExpenses.map((e) => {
+                        const payer = names[e.paid_by] || "group member";
+                        const paidByMe = e.paid_by === user?.id;
+                        const share = user
+                          ? participantAmount(e, user.id)
+                          : null;
+                        return (
+                          <li key={e.id}>
+                            <ListRow
+                              href={`/expenses/${e.id}`}
+                              leading={<Avatar name={payer} />}
+                              title={e.description}
+                              meta={`${payer} paid · ${formatDate(e.expense_date)}`}
+                              trailing={
+                                <>
+                                  <Amount
+                                    minor={e.amount}
+                                    currency={e.currency}
+                                  />
+                                  {paidByMe ? (
+                                    <Badge tone="positive">You paid</Badge>
+                                  ) : share !== null ? (
+                                    <span className={s.rowSub}>
+                                      Your share{" "}
+                                      <Amount
+                                        minor={-share}
+                                        currency={e.currency}
+                                        tone="out"
+                                        sign="auto"
+                                      />
+                                    </span>
+                                  ) : (
+                                    <Badge>{splitLabel(e.split_mode)}</Badge>
+                                  )}
+                                </>
+                              }
+                            />
+                          </li>
+                        );
+                      })}
+                    </List>
+                  ) : (
+                    <EmptyState
+                      icon={<PlusOutlined />}
+                      title="No expenses yet"
+                      text="Add the first expense to begin calculating balances."
+                      action={
+                        <Button
+                          variant="primary"
+                          icon={<PlusOutlined />}
+                          onClick={() => setSheet("expense")}
+                        >
+                          Add expense
+                        </Button>
+                      }
+                    />
                   )}
-              </div>
-              <strong>{money(s.amount, s.currency)}</strong>
-              <button
-                className="row-action"
-                aria-label={`Edit settlement ${money(s.amount, s.currency)}`}
-                onClick={() => {
-                  setEditingSettlement(s);
-                  setModal("settle");
-                }}
+                  {expenses.length > 0 && !visibleExpenses.length && (
+                    <EmptyState
+                      title="No matching expenses"
+                      text="Try another search."
+                    />
+                  )}
+                </Card>
+              </Section>
+            )}
+
+            {tab === "balances" && (
+              <>
+                <Section
+                  title="Balances"
+                  meta={plural(members.length, "person", "people")}
+                >
+                  <Card flush>
+                    <List aria-label="Member balances">
+                      {members.map((m) => {
+                        const amount = balanceOf(m.id);
+                        return (
+                          <li key={m.id}>
+                            <ListRow
+                              leading={<Avatar name={m.name} />}
+                              title={
+                                m.id === user?.id ? `${m.name} (you)` : m.name
+                              }
+                              meta={labelize(m.role)}
+                              trailing={
+                                <>
+                                  <Amount
+                                    minor={amount}
+                                    currency={currency}
+                                    tone="auto"
+                                    sign="auto"
+                                  />
+                                  <Badge
+                                    tone={
+                                      amount > 0
+                                        ? "positive"
+                                        : amount < 0
+                                          ? "negative"
+                                          : "neutral"
+                                    }
+                                  >
+                                    {amount > 0
+                                      ? "Is owed"
+                                      : amount < 0
+                                        ? "Owes"
+                                        : "Settled"}
+                                  </Badge>
+                                </>
+                              }
+                            />
+                          </li>
+                        );
+                      })}
+                    </List>
+                  </Card>
+                </Section>
+                <Section
+                  title="Suggested repayments"
+                  meta="Simplified to the fewest useful payments"
+                  action={
+                    debts.length > 0 && (
+                      <Button
+                        size="sm"
+                        icon={<SwapOutlined />}
+                        onClick={() => openSettle()}
+                      >
+                        Settle up
+                      </Button>
+                    )
+                  }
+                >
+                  <Card flush>
+                    {debts.length ? (
+                      <List aria-label="Suggested repayments">
+                        {debts.map((d, i) => (
+                          <li key={`${d.from_user}-${d.to_user}-${i}`}>
+                            <ListRow
+                              onClick={() => openSettle(undefined, d)}
+                              chevron
+                              leading={<Avatar name={nameOf(d.from_user)} />}
+                              title={`${nameOf(d.from_user)} pays ${nameOf(d.to_user)}`}
+                              meta="Record this payment with Settle up"
+                              trailing={
+                                <Amount minor={d.amount} currency={currency} />
+                              }
+                            />
+                          </li>
+                        ))}
+                      </List>
+                    ) : (
+                      <EmptyState
+                        title="All settled"
+                        text="There are no outstanding balances in this group."
+                      />
+                    )}
+                  </Card>
+                </Section>
+              </>
+            )}
+
+            {tab === "settlements" && (
+              <Section
+                title="Settlements"
+                meta={plural(settlements.length, "recorded payment")}
               >
-                <EditOutlined />
-              </button>
-              <button
-                className="row-action"
-                aria-label={`Delete settlement ${money(s.amount, s.currency)}`}
-                onClick={async () => {
-                  if (
-                    !(await requestConfirmation({
-                      title: "Delete settlement?",
-                      description:
-                        "This settlement will be permanently removed.",
-                      confirmLabel: "Delete settlement",
-                      danger: true,
-                    }))
-                  )
-                    return;
-                  await apiFetch(`/api/v1/settlements/${s.id}`, {
-                    method: "DELETE",
-                  });
-                  await load();
-                }}
-              >
-                <DeleteOutlined />
-              </button>
-            </article>
-          ))}
-          {!settlements.length && (
-            <Empty text="Payments recorded with Settle up appear here." />
-          )}
-        </Panel>
+                <Card flush>
+                  {settlements.length ? (
+                    <List aria-label="Settlements">
+                      {settlements.map((st) => (
+                        <li key={st.id}>
+                          <ListRow
+                            leading={<Avatar name={nameOf(st.from_user)} />}
+                            title={`${nameOf(st.from_user)} paid ${nameOf(st.to_user)}`}
+                            meta={`${st.note || "Payment"} · ${formatDate(st.settled_at)}`}
+                            trailing={
+                              <span className={s.rowActions}>
+                                <Amount
+                                  minor={st.amount}
+                                  currency={st.currency}
+                                />
+                                <Menu
+                                  label={`Actions for settlement ${formatAmount(st.amount, st.currency)}`}
+                                  items={[
+                                    {
+                                      label: "Edit settlement",
+                                      icon: <EditOutlined />,
+                                      onSelect: () => openSettle(st),
+                                    },
+                                    {
+                                      label: "Delete settlement",
+                                      icon: <DeleteOutlined />,
+                                      danger: true,
+                                      onSelect: () => void removeSettlement(st),
+                                    },
+                                  ]}
+                                  trigger={({ open: _open, ...props }) => (
+                                    <IconButton
+                                      label={`Settlement ${formatAmount(st.amount, st.currency)} actions`}
+                                      icon={<EllipsisOutlined />}
+                                      size="sm"
+                                      {...props}
+                                    />
+                                  )}
+                                />
+                              </span>
+                            }
+                          />
+                        </li>
+                      ))}
+                    </List>
+                  ) : (
+                    <EmptyState
+                      icon={<SwapOutlined />}
+                      title="No settlements yet"
+                      text="Payments recorded with Settle up appear here."
+                      action={
+                        <Button
+                          icon={<SwapOutlined />}
+                          onClick={() => openSettle()}
+                        >
+                          Settle up
+                        </Button>
+                      }
+                    />
+                  )}
+                </Card>
+              </Section>
+            )}
+          </Stack>
+        )
       )}
-      {modal === "expense" && group && (
-        <ExpenseModal
+
+      {sheet === "expense" && group && user && (
+        <ExpenseSheet
           group={group}
           members={members}
-          userId={user!.id}
-          onClose={() => setModal(null)}
-          onDone={() => {
-            setModal(null);
-            void load();
-          }}
+          userId={user.id}
+          onClose={closeSheet}
+          onDone={() => done("Expense added.")}
         />
       )}
-      {modal === "settle" && group && (
-        <SettlementModal
+      {sheet === "settle" && group && user && (
+        <SettlementSheet
           group={group}
           members={members}
-          debts={debts}
+          debts={presetDebt ? [presetDebt, ...debts] : debts}
           settlement={editingSettlement}
-          userId={user!.id}
-          onClose={() => {
-            setModal(null);
-            setEditingSettlement(undefined);
-          }}
-          onDone={() => {
-            setModal(null);
-            setEditingSettlement(undefined);
-            void load();
-          }}
+          userId={user.id}
+          onClose={closeSheet}
+          onDone={() =>
+            done(
+              editingSettlement ? "Settlement saved." : "Settlement recorded.",
+            )
+          }
         />
       )}
-      {modal === "member" && (
-        <MemberModal
+      {sheet === "member" && group && (
+        <MemberSheet
           groupId={id}
-          friends={friends}
+          friends={data?.friends ?? []}
           members={members}
-          onClose={() => setModal(null)}
-          onDone={() => {
-            setModal(null);
-            void load();
-          }}
+          onClose={closeSheet}
+          onDone={() => done("Member added.")}
         />
       )}
-    </AppShell>
+    </>
   );
 }
 
-function ExpenseModal({
+function ExpenseSheet({
   group,
   members,
   userId,
@@ -545,192 +655,50 @@ function ExpenseModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<SplitMode>("EQUAL");
-  const [selected, setSelected] = useState<string[]>(members.map((m) => m.id));
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const accounts = useAccounts();
-  const [paidBy, setPaidBy] = useState(userId);
-  const [payerAccount, setPayerAccount] = useState("");
+  const draft = useExpenseDraft({
+    userId,
+    currency: group.currency,
+    paidBy: userId,
+    participants: members.map((m) => m.id),
+  });
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const amount = toMinor(data.get("amount") as string | null);
-    const built = buildSplits(mode, selected, values, amount);
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/groups/${group.id}/expenses`, {
+    const saved = await draft.save((body) =>
+      apiFetch(`/api/v1/groups/${group.id}/expenses`, {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          description: data.get("description"),
-          amount,
-          currency: data.get("currency"),
-          paid_by: data.get("paid_by"),
-          category_id: data.get("category_id") || undefined,
-          notes: data.get("notes"),
-          expense_date: data.get("expense_date"),
-          split_mode: mode,
-          splits: built.splits,
-          ...(payerAccount && paidBy === userId
-            ? { payer_account_id: payerAccount }
-            : {}),
-        }),
-      });
-      onDone();
-    } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not save expense.");
-    } finally {
-      setBusy(false);
-    }
+        body: JSON.stringify(body),
+      }),
+    );
+    if (saved) onDone();
   };
   return (
-    <Modal
+    <Sheet
       wide
       title="Add an expense"
-      subtitle="Choose participants and a split method. Settlr validates every cent."
+      description="Choose participants and a split method. Settlr validates every cent."
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <div className="form-grid">
-          <label>
-            Description
-            <input
-              name="description"
-              required
-              placeholder="Dinner, rent, taxi…"
-            />
-          </label>
-          <label>
-            Amount
-            <div className="amount-field">
-              <select name="currency" defaultValue={group.currency}>
-                {Array.from(
-                  new Set([group.currency, "NPR", "USD", "EUR", "INR"]),
-                ).map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              <input
-                name="amount"
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-              />
-            </div>
-          </label>
-          <label>
-            Paid by
-            <select
-              name="paid_by"
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
-            >
-              {members.map((m) => (
-                <option value={m.id} key={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Date
-            <input name="expense_date" type="date" defaultValue={todayISO()} />
-          </label>
-          {paidBy === userId && accounts.length > 0 && (
-            <AccountSelect
-              label="Paid from"
-              value={payerAccount}
-              onChange={setPayerAccount}
-              accounts={accounts}
-              currency={group.currency}
-            />
-          )}
-        </div>
-        <fieldset>
-          <legend>How should it be split?</legend>
-          <div className="segmented">
-            {(["EQUAL", "EXACT", "PERCENTAGE", "SHARES"] as const).map((x) => (
-              <button
-                type="button"
-                key={x}
-                className={mode === x ? "active" : ""}
-                aria-pressed={mode === x}
-                onClick={() => setMode(x)}
-              >
-                {x.toLowerCase()}
-              </button>
-            ))}
-          </div>
-          <div className="participant-list">
-            {members.map((m) => {
-              const checked = selected.includes(m.id);
-              return (
-                <div key={m.id}>
-                  <label className="member-check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelected(
-                          checked
-                            ? selected.filter((x) => x !== m.id)
-                            : [...selected, m.id],
-                        )
-                      }
-                    />
-                    <span className="avatar soft">{initials(m.name)}</span>
-                    <strong>{m.name}</strong>
-                  </label>
-                  {mode !== "EQUAL" && checked && (
-                    <input
-                      aria-label={`${mode} for ${m.name}`}
-                      value={values[m.id] || ""}
-                      onChange={(e) =>
-                        setValues({ ...values, [m.id]: e.target.value })
-                      }
-                      type="number"
-                      min="0"
-                      step={mode === "EXACT" ? "0.01" : "1"}
-                      placeholder={
-                        mode === "EXACT"
-                          ? group.currency
-                          : mode === "PERCENTAGE"
-                            ? "%"
-                            : "shares"
-                      }
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
-        <label>
-          Notes
-          <textarea name="notes" placeholder="Optional details" />
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <button
-          className="button primary full"
-          disabled={busy || !selected.length}
-        >
-          {busy ? "Saving…" : "Save expense"}
-        </button>
+        <Stack gap={4}>
+          <ExpenseFields
+            draft={draft}
+            members={members}
+            accounts={accounts}
+            userId={userId}
+            autofocus
+            submitLabel="Save expense"
+            submitTestId="expense-submit"
+            onCancel={onClose}
+          />
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
-function SettlementModal({
+function SettlementSheet({
   group,
   members,
   debts,
@@ -749,6 +717,7 @@ function SettlementModal({
 }) {
   const first = debts[0];
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const accounts = useAccounts();
   const [fromUser, setFromUser] = useState(
     settlement?.from_user || first?.from_user || "",
@@ -762,6 +731,8 @@ function SettlementModal({
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
     try {
       const saved = await apiFetch<{ id?: string }>(
         settlement
@@ -805,93 +776,121 @@ function SettlementModal({
       onDone();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not record settlement.");
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Modal
+    <Sheet
       title={settlement ? "Edit settlement" : "Record a settlement"}
-      subtitle="Log a payment that already happened. This updates everyone’s balance."
+      description="Log a payment that already happened. This updates everyone’s balance."
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <label>
-          Who paid?
-          <select
-            name="from_user"
-            value={fromUser}
-            onChange={(e) => setFromUser(e.target.value)}
-            disabled={Boolean(settlement)}
-          >
-            {members.map((m) => (
-              <option value={m.id} key={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Who received it?
-          <select
-            name="to_user"
-            value={toUser}
-            onChange={(e) => setToUser(e.target.value)}
-            disabled={Boolean(settlement)}
-          >
-            {members.map((m) => (
-              <option value={m.id} key={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Amount
-          <input
-            name="amount"
-            type="number"
-            min="0.01"
-            step="0.01"
-            defaultValue={
-              settlement
-                ? settlement.amount / 100
-                : first
-                  ? first.amount / 100
-                  : undefined
+        <Stack gap={4}>
+          <Field label="Who paid?">
+            {(a) => (
+              <Select
+                {...a}
+                name="from_user"
+                value={fromUser}
+                onChange={(e) => setFromUser(e.target.value)}
+                disabled={Boolean(settlement)}
+              >
+                {members.map((m) => (
+                  <option value={m.id} key={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Who received it?">
+            {(a) => (
+              <Select
+                {...a}
+                name="to_user"
+                value={toUser}
+                onChange={(e) => setToUser(e.target.value)}
+                disabled={Boolean(settlement)}
+              >
+                {members.map((m) => (
+                  <option value={m.id} key={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Amount">
+            {(a) => (
+              <AmountInput
+                {...a}
+                name="amount"
+                currency={group.currency}
+                min="0.01"
+                required
+                defaultValue={
+                  settlement
+                    ? settlement.amount / 100
+                    : first
+                      ? first.amount / 100
+                      : undefined
+                }
+                data-autofocus
+              />
+            )}
+          </Field>
+          <Field label="Note" optional>
+            {(a) => (
+              <Input
+                {...a}
+                name="note"
+                defaultValue={settlement?.note}
+                placeholder="Bank transfer, cash…"
+              />
+            )}
+          </Field>
+          {mySide && accounts.length > 0 && (
+            <AccountSelect
+              label={mySide === "payer" ? "Paid from" : "Received into"}
+              value={account}
+              onChange={setAccount}
+              accounts={accounts}
+              currency={group.currency}
+              optional
+              hint={
+                mySide === "payer"
+                  ? "Leaves this account; it is not counted as spending."
+                  : "Arrives in this account; it is not counted as income."
+              }
+            />
+          )}
+          <FormActions
+            error={error}
+            primary={
+              <Button
+                variant="primary"
+                type="submit"
+                loading={busy}
+                data-testid="settlement-submit"
+              >
+                {settlement ? "Save settlement" : "Record settlement"}
+              </Button>
             }
-            required
-          />
-        </label>
-        <label>
-          Note
-          <input
-            name="note"
-            defaultValue={settlement?.note}
-            placeholder="Bank transfer, cash…"
-          />
-        </label>
-        {mySide && accounts.length > 0 && (
-          <AccountSelect
-            label={mySide === "payer" ? "Paid from" : "Received into"}
-            value={account}
-            onChange={setAccount}
-            accounts={accounts}
-            currency={group.currency}
-            hint={
-              mySide === "payer"
-                ? "Leaves this account; it is not counted as spending."
-                : "Arrives in this account; it is not counted as income."
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
             }
           />
-        )}
-        {error && <p className="form-error">{error}</p>}
-        <button className="button primary full">
-          {settlement ? "Save settlement" : "Record settlement"}
-        </button>
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
-function MemberModal({
+
+function MemberSheet({
   groupId,
   friends,
   members,
@@ -905,9 +904,15 @@ function MemberModal({
   onDone: () => void;
 }) {
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const eligible = friends.filter(
+    (friend) => !members.some((member) => member.id === friend.user_id),
+  );
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
     try {
       await apiFetch(`/api/v1/groups/${groupId}/members`, {
         method: "POST",
@@ -916,35 +921,59 @@ function MemberModal({
       onDone();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not add member.");
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Modal
+    <Sheet
       title="Add a group member"
-      subtitle="Choose one of your accepted friends to add to this group."
+      description="Choose one of your accepted friends to add to this group."
       onClose={onClose}
     >
-      <form onSubmit={submit}>
-        <label>
-          Friend
-          <select name="friend_id" required>
-            {friends
-              .filter(
-                (friend) =>
-                  !members.some((member) => member.id === friend.user_id),
-              )
-              .map((friend) => (
-                <option key={friend.user_id} value={friend.user_id}>
-                  {friend.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <button className="button primary full">
-          <UserAddOutlined /> Add member
-        </button>
-      </form>
-    </Modal>
+      {eligible.length ? (
+        <form onSubmit={submit}>
+          <Stack gap={4}>
+            <Field label="Friend">
+              {(a) => (
+                <Select {...a} name="friend_id" required data-autofocus>
+                  {eligible.map((friend) => (
+                    <option key={friend.user_id} value={friend.user_id}>
+                      {friend.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <FormActions
+              error={error}
+              primary={
+                <Button
+                  variant="primary"
+                  type="submit"
+                  icon={<UserAddOutlined />}
+                  loading={busy}
+                  data-testid="member-submit"
+                >
+                  Add member
+                </Button>
+              }
+              secondary={
+                <Button type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+              }
+            />
+          </Stack>
+        </form>
+      ) : (
+        <EmptyState
+          icon={<UserAddOutlined />}
+          title="Everyone is already here"
+          text="All your accepted friends are in this group. Add more friends first."
+          action={<Button href="/friends">Go to Friends</Button>}
+        />
+      )}
+    </Sheet>
   );
 }

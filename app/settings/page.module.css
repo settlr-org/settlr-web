@@ -1,0 +1,115 @@
+/* Settings: a jump list beside a single column of section cards on wide
+   screens; the jump list becomes a wrapping row above the cards on narrow. */
+
+.layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+.jump {
+  position: sticky;
+  top: calc(64px + var(--ui-space-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.jump a {
+  justify-content: flex-start;
+}
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  min-width: 0;
+}
+.sections > section + section {
+  margin-top: 0;
+}
+.section {
+  scroll-margin-top: calc(64px + var(--ui-space-4));
+}
+
+/* Profile: avatar beside the name and email, above the fields. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-5);
+}
+.identity strong {
+  display: block;
+  font: var(--ui-heading);
+}
+.identity p {
+  margin: 0;
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+
+/* A Switch row inside a flush card. */
+.switchRow {
+  padding: var(--ui-space-2) var(--ui-space-4);
+  display: flex;
+}
+.switchRow label {
+  width: 100%;
+}
+.switchRow + .switchRow {
+  border-top: 1px solid var(--st-divider);
+}
+
+/* Sessions: a device glyph as the row's leading element. */
+.device {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph-md);
+}
+.rowActions {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-top: 1px solid var(--st-divider);
+}
+
+/* Danger zone: a quiet red frame. */
+.danger {
+  border-color: var(--st-negative);
+}
+.dangerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  flex-wrap: wrap;
+}
+.dangerRow strong {
+  display: block;
+  font: var(--ui-heading);
+}
+.dangerRow p {
+  margin: var(--ui-space-1) 0 0;
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+  max-width: 48ch;
+}
+.inline {
+  margin-bottom: var(--ui-space-3);
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jump {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--ui-space-1) var(--ui-space-2);
+  }
+}

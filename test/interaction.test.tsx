@@ -9,11 +9,11 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import {
-  ConfirmationProvider,
+  ConfirmProvider,
   isFormEdit,
-  Modal,
-  useConfirmation,
-} from "../components/UI";
+  Sheet,
+  useConfirm,
+} from "../components/ui";
 import { PlannedPanel } from "../components/wallet/PlannedPanel";
 import { WorkspaceLayout } from "../components/AppShell";
 import { SessionProvider } from "../components/SessionProvider";
@@ -87,7 +87,7 @@ describe("isFormEdit", () => {
 
 describe("modal discard guard and typed confirmation", () => {
   function Host({ onResult }: { onResult: (v: boolean) => void }) {
-    const confirm = useConfirmation();
+    const confirm = useConfirm();
     const [open, setOpen] = useState(false);
     return (
       <>
@@ -106,21 +106,21 @@ describe("modal discard guard and typed confirmation", () => {
           open delete
         </button>
         {open && (
-          <Modal title="Edit" subtitle="Form" onClose={() => setOpen(false)}>
+          <Sheet title="Edit" description="Form" onClose={() => setOpen(false)}>
             <form>
               <input aria-label="amount" />
               <input aria-label="find" type="search" />
             </form>
-          </Modal>
+          </Sheet>
         )}
       </>
     );
   }
   const setup = (onResult = vi.fn()) => {
     render(
-      <ConfirmationProvider>
+      <ConfirmProvider>
         <Host onResult={onResult} />
-      </ConfirmationProvider>,
+      </ConfirmProvider>,
     );
     return onResult;
   };
@@ -143,7 +143,7 @@ describe("modal discard guard and typed confirmation", () => {
     fireEvent.click(screen.getByText("open delete"));
     const input = await screen.findByRole("textbox");
     fireEvent.input(input, { target: { value: "x" } });
-    fireEvent.mouseDown(document.querySelector(".modal-backdrop")!);
+    fireEvent.click(document.querySelector("[data-backdrop]")!);
     await act(async () => {});
     expect(onResult).toHaveBeenCalledWith(false);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -337,7 +337,7 @@ describe("planned skip queue", () => {
         ),
     );
     return render(
-      <ConfirmationProvider>
+      <ConfirmProvider>
         <PlannedPanel
           overdue={OVERDUE}
           accounts={[]}
@@ -346,7 +346,7 @@ describe("planned skip queue", () => {
           baseCurrency="NPR"
           onChanged={vi.fn()}
         />
-      </ConfirmationProvider>,
+      </ConfirmProvider>,
     );
   };
 

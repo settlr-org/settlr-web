@@ -1,7 +1,10 @@
 "use client";
+import { useId } from "react";
+import { Stack } from "../ui";
 import { useRovingKeys } from "../RovingRadios";
 import { PALETTE } from "../../lib/wallet";
 import { ICON_CHOICES, ItemTile } from "./icons";
+import s from "./wallet.module.css";
 
 export function ColourPicker({
   value,
@@ -10,18 +13,19 @@ export function ColourPicker({
   value: string;
   onChange: (stored: string) => void;
 }) {
+  const labelId = useId();
   const values = PALETTE.map((p) => p.stored);
   const selected = values.find((v) => v.toLowerCase() === value.toLowerCase());
   const roving = useRovingKeys(values, selected ?? values[0], onChange);
   return (
-    <div className="picker-field">
-      <span className="picker-label" id="colour-picker-label">
+    <Stack gap={2}>
+      <span className={s.pickerLabel} id={labelId}>
         Colour
       </span>
       <div
-        className="swatch-row"
+        className={s.swatches}
         role="radiogroup"
-        aria-labelledby="colour-picker-label"
+        aria-labelledby={labelId}
         ref={roving.ref}
         onKeyDown={roving.onKeyDown}
       >
@@ -35,14 +39,14 @@ export function ColourPicker({
               aria-checked={p.stored === selected}
               aria-label={p.label}
               tabIndex={on ? 0 : -1}
-              className="swatch"
+              className={s.swatch}
               style={{ ["--swatch" as string]: p.css }}
               onClick={() => onChange(p.stored)}
             />
           );
         })}
       </div>
-    </div>
+    </Stack>
   );
 }
 
@@ -55,19 +59,20 @@ export function IconPicker({
   color?: string;
   onChange: (icon: string) => void;
 }) {
+  const labelId = useId();
   const choices = ICON_CHOICES.includes(value)
     ? ICON_CHOICES
     : [value, ...ICON_CHOICES];
   const roving = useRovingKeys(choices, value, onChange);
   return (
-    <div className="picker-field">
-      <span className="picker-label" id="icon-picker-label">
+    <Stack gap={2}>
+      <span className={s.pickerLabel} id={labelId}>
         Icon
       </span>
       <div
-        className="icon-grid"
+        className={s.swatches}
         role="radiogroup"
-        aria-labelledby="icon-picker-label"
+        aria-labelledby={labelId}
         ref={roving.ref}
         onKeyDown={roving.onKeyDown}
       >
@@ -79,13 +84,13 @@ export function IconPicker({
             aria-checked={value === name}
             aria-label={name.replace(/-/g, " ")}
             tabIndex={value === name ? 0 : -1}
-            className="icon-choice"
+            className={s.iconChoice}
             onClick={() => onChange(name)}
           >
             <ItemTile icon={name} color={value === name ? color : undefined} />
           </button>
         ))}
       </div>
-    </div>
+    </Stack>
   );
 }

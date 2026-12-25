@@ -1,0 +1,39 @@
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  flex-wrap: wrap;
+}
+.heroText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.sentence {
+  margin: 0;
+  font: var(--ui-heading);
+  color: var(--ui-muted-strong);
+}
+.heroMeta {
+  margin: 0;
+  font: var(--ui-meta);
+  color: var(--ui-muted-strong);
+}
+.cover {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-brand-soft);
+  color: var(--st-primary-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--ui-glyph-md);
+}
+.coverSettle {
+  background: var(--st-positive-soft);
+  color: var(--st-positive);
+}

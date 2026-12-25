@@ -1,7 +1,5 @@
 "use client";
 import { useCallback, useState } from "react";
-import { usePageData } from "../../../components/usePageData";
-import Link from "../../../components/HoverLink";
 import { useRouter } from "next/navigation";
 import {
   CheckCircleOutlined,
@@ -9,11 +7,33 @@ import {
   SwapOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../../components/AppShell";
+import { PageTitle } from "../../../components/shell/AppShell";
+import HoverLink from "../../../components/HoverLink";
 import { useSession } from "../../../components/SessionProvider";
-import { Empty, ErrorState, Loading, Panel } from "../../../components/UI";
+import {
+  Amount,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  formatAmount,
+  Grid,
+  InlineError,
+  List,
+  ListRow,
+  PageHeader,
+  Progress,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  Switch,
+  Tabs,
+} from "../../../components/ui";
+import { usePageData } from "../../../components/usePageData";
 import { apiFetch } from "../../../lib/api";
-import { formatMoney, missingRatesText } from "../../../lib/wallet";
+import { missingRatesText } from "../../../lib/wallet";
 import {
   buildLoanQuery,
   LoanList,
@@ -25,10 +45,11 @@ import { useWalletRefs } from "../../../components/wallet/data";
 import { PlanTabs } from "../../../components/wallet/PlanTabs";
 import { LoanFormModal } from "../../../components/wallet/LoanDialogs";
 import { ItemTile } from "../../../components/wallet/icons";
+import s from "./page.module.css";
 
-const TABS: { value: LoanType; label: string }[] = [
-  { value: "LEND", label: "Lent" },
-  { value: "BORROW", label: "Borrowed" },
+const TABS: { id: LoanType; label: string }[] = [
+  { id: "LEND", label: "Lent" },
+  { id: "BORROW", label: "Borrowed" },
 ];
 
 export default function LoansPage() {
@@ -60,186 +81,218 @@ export default function LoansPage() {
   const currency = list?.currency || user?.default_currency || "NPR";
   const loans = (list?.data ?? []).filter((l) => l.type === tab);
   const words = loanWords(tab);
-  const panelId = "loans-panel";
 
   return (
-    <AppShell
-      title="Loans"
-      eyebrow="WALLET · PLAN"
-      description="Money you lent or borrowed outside Settlr groups, with every repayment."
-      actions={
-        <button
-          className="button primary"
-          disabled={!refs}
-          onClick={() => setCreating(true)}
-        >
-          <PlusOutlined /> New loan
-        </button>
-      }
-    >
-      <PlanTabs />
+    <>
+      <PageTitle title="Loans" />
+      <PageHeader
+        title="Loans"
+        description="Money you lent or borrowed outside Settlr groups, with every repayment."
+        back={{ href: "/wallet", label: "Wallet" }}
+        actions={
+          <Button
+            variant="primary"
+            icon={<PlusOutlined />}
+            disabled={!refs}
+            onClick={() => setCreating(true)}
+            data-testid="loans-create"
+          >
+            New loan
+          </Button>
+        }
+      >
+        <PlanTabs className={s.tabs} />
+      </PageHeader>
+
       {!refs ? (
         refsError ? (
-          <ErrorState message={refsError} retry={() => void reload()} />
+          <Card>
+            <ErrorState message={refsError} retry={() => void reload()} />
+          </Card>
         ) : (
-          <Loading />
+          <Card flush>
+            <SkeletonRows count={3} />
+          </Card>
         )
       ) : (
-        <>
-          {(error || failure) && (
-            <ErrorState
-              message={error || failure?.message || ""}
-              retry={refresh}
-            />
+        <Stack gap={5}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
           )}
-          <section
-            className="wallet-summary loan-summary"
-            aria-label="Loan totals"
-          >
-            <article className="wallet-stat">
-              <span>Owed to you</span>
-              <strong className="amount-in">
-                {list ? formatMoney(list.lend_remaining, currency) : "…"}
-              </strong>
-              <small>Still to collect on money you lent</small>
-            </article>
-            <article className="wallet-stat">
-              <span>You owe</span>
-              <strong className="amount-out">
-                {list ? formatMoney(list.borrow_remaining, currency) : "…"}
-              </strong>
-              <small>Still to repay on money you borrowed</small>
-            </article>
-          </section>
-          {(list?.missing_rates ?? []).length > 0 && (
-            <p className="warning-note">
-              <WarningOutlined aria-hidden="true" /> Totals leave out loans
-              without a rate: {missingRatesText(list?.missing_rates)}.{" "}
-              <Link href="/settings#rates">Add a rate</Link>
-            </p>
-          )}
-          <div className="wallet-toolbar loan-toolbar">
-            <div
-              className="segmented loan-tabs"
-              role="tablist"
-              aria-label="Loans"
-            >
-              {TABS.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="tab"
-                  id={`loan-tab-${t.value}`}
-                  aria-selected={tab === t.value}
-                  aria-controls={panelId}
-                  tabIndex={tab === t.value ? 0 : -1}
-                  className={tab === t.value ? "active" : ""}
-                  onClick={() => setTab(t.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                    e.preventDefault();
-                    const next = tab === "LEND" ? "BORROW" : "LEND";
-                    setTab(next);
-                    document.getElementById(`loan-tab-${next}`)?.focus();
-                  }}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <label className="check-label loan-paid-toggle">
-              <input
-                type="checkbox"
-                checked={showPaidOff}
-                onChange={(e) => setShowPaidOff(e.target.checked)}
+          {failure && !list ? (
+            <Card>
+              <ErrorState
+                message={failure.message}
+                retry={failure.kind === "retry" ? refresh : undefined}
+                back={
+                  failure.kind === "missing"
+                    ? { href: "/wallet", label: "Back to wallet" }
+                    : undefined
+                }
               />
-              Show paid off
-            </label>
-          </div>
-          <div id={panelId} role="tabpanel" aria-labelledby={`loan-tab-${tab}`}>
-            {!list ? (
-              <Loading />
-            ) : loans.length ? (
-              <ul className="loan-grid">
-                {loans.map((loan) => {
-                  const progress = loanProgress(loan);
-                  return (
-                    <li key={loan.id}>
-                      <Link
-                        href={`/wallet/loans/${loan.id}`}
-                        className={
-                          loan.paid_off ? "loan-card is-paid" : "loan-card"
-                        }
-                      >
-                        <span className="loan-card-head">
-                          <ItemTile icon={loan.icon} color={loan.color} />
-                          <strong>{loan.name}</strong>
-                          <span
-                            className={`loan-pill loan-pill-${loan.type.toLowerCase()}`}
-                          >
-                            {loan.paid_off ? (
-                              <>
-                                <CheckCircleOutlined aria-hidden="true" /> Paid
-                                off
-                              </>
-                            ) : (
-                              words.kind
-                            )}
-                          </span>
-                        </span>
-                        <span
-                          className="meter"
-                          role="progressbar"
-                          aria-label={`${loan.name}: ${progress.percent}% ${words.paid}`}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={progress.width}
-                        >
-                          <i style={{ width: `${progress.width}%` }} />
-                        </span>
-                        <span className="loan-card-foot">
-                          <span>
-                            {formatMoney(loan.paid, loan.currency)} {words.paid}
-                          </span>
-                          <span>
-                            <strong>
-                              {formatMoney(loan.remaining, loan.currency)}
-                            </strong>{" "}
-                            {words.left}
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <Panel>
-                <Empty
-                  icon={<SwapOutlined />}
-                  title={tab === "LEND" ? "Nothing lent" : "Nothing borrowed"}
-                  text={
-                    showPaidOff
-                      ? "No loans of this kind yet."
-                      : "No open loans of this kind. Paid-off loans are hidden."
-                  }
-                  action={
-                    <button
-                      className="button primary"
-                      onClick={() => setCreating(true)}
-                    >
-                      <PlusOutlined /> New loan
-                    </button>
-                  }
+            </Card>
+          ) : (
+            <>
+              {failure && (
+                <InlineError message={failure.message} onDismiss={refresh} />
+              )}
+              <Grid min="200px">
+                <Card>
+                  <Stat
+                    label="Owed to you"
+                    hint="Still to collect on money you lent"
+                    value={
+                      list ? (
+                        <Amount
+                          minor={list.lend_remaining}
+                          currency={currency}
+                          tone="in"
+                        />
+                      ) : (
+                        <Skeleton width={120} height={28} />
+                      )
+                    }
+                  />
+                </Card>
+                <Card>
+                  <Stat
+                    label="You owe"
+                    hint="Still to repay on money you borrowed"
+                    value={
+                      list ? (
+                        <Amount
+                          minor={list.borrow_remaining}
+                          currency={currency}
+                          tone="out"
+                        />
+                      ) : (
+                        <Skeleton width={120} height={28} />
+                      )
+                    }
+                  />
+                </Card>
+              </Grid>
+              {(list?.missing_rates ?? []).length > 0 && (
+                <p className={s.note}>
+                  <WarningOutlined aria-hidden="true" />
+                  <span>
+                    Totals leave out loans without a rate:{" "}
+                    {missingRatesText(list?.missing_rates)}.{" "}
+                    <HoverLink href="/settings#rates">Add a rate</HoverLink>
+                  </span>
+                </p>
+              )}
+              <div className={s.toolbar}>
+                <Tabs<LoanType>
+                  label="Loans"
+                  tabs={TABS}
+                  value={tab}
+                  onChange={setTab}
                 />
-              </Panel>
-            )}
-          </div>
-          <p className="muted-copy loan-footnote">
-            Loans are for people outside Settlr. Balances with friends stay on
-            the <Link href="/friends">Friends</Link> tab. Loan bookings move
-            account balances but never count as income or spending.
-          </p>
+                <Switch
+                  label="Show paid off"
+                  checked={showPaidOff}
+                  onChange={setShowPaidOff}
+                  data-testid="loans-show-paid-off"
+                />
+              </div>
+              <div role="tabpanel" aria-label={words.kind}>
+                {!list ? (
+                  <Card flush>
+                    <SkeletonRows count={3} />
+                  </Card>
+                ) : loans.length ? (
+                  <Card flush>
+                    <List aria-label={`${words.kind} loans`}>
+                      {loans.map((loan) => {
+                        const progress = loanProgress(loan);
+                        return (
+                          <li key={loan.id}>
+                            <ListRow
+                              href={`/wallet/loans/${loan.id}`}
+                              leading={
+                                <ItemTile icon={loan.icon} color={loan.color} />
+                              }
+                              title={loan.name}
+                              meta={
+                                <Stack as="span" gap={1}>
+                                  <Progress
+                                    value={progress.width}
+                                    max={100}
+                                    label={`${loan.name}: ${progress.percent}% ${words.paid}`}
+                                  />
+                                  <span>
+                                    {formatAmount(loan.paid, loan.currency)}{" "}
+                                    {words.paid} · {progress.percent}%
+                                  </span>
+                                </Stack>
+                              }
+                              trailing={
+                                <>
+                                  <Amount
+                                    minor={loan.remaining}
+                                    currency={loan.currency}
+                                    tone={loan.paid_off ? "neutral" : "auto"}
+                                  />
+                                  <Badge
+                                    tone={
+                                      loan.paid_off
+                                        ? "positive"
+                                        : loan.type === "LEND"
+                                          ? "brand"
+                                          : "warning"
+                                    }
+                                  >
+                                    {loan.paid_off ? (
+                                      <>
+                                        <CheckCircleOutlined aria-hidden="true" />{" "}
+                                        Paid off
+                                      </>
+                                    ) : (
+                                      words.left
+                                    )}
+                                  </Badge>
+                                </>
+                              }
+                            />
+                          </li>
+                        );
+                      })}
+                    </List>
+                  </Card>
+                ) : (
+                  <Card>
+                    <EmptyState
+                      icon={<SwapOutlined />}
+                      title={
+                        tab === "LEND" ? "Nothing lent" : "Nothing borrowed"
+                      }
+                      text={
+                        showPaidOff
+                          ? "No loans of this kind yet."
+                          : "No open loans of this kind. Paid-off loans are hidden."
+                      }
+                      action={
+                        <Button
+                          variant="primary"
+                          icon={<PlusOutlined />}
+                          onClick={() => setCreating(true)}
+                        >
+                          New loan
+                        </Button>
+                      }
+                    />
+                  </Card>
+                )}
+              </div>
+              <p className={s.footnote}>
+                Loans are for people outside Settlr. Balances with friends stay
+                on the <HoverLink href="/friends">Friends</HoverLink> tab. Loan
+                bookings move account balances but never count as income or
+                spending.
+              </p>
+            </>
+          )}
           {creating && (
             <LoanFormModal
               initialType={tab}
@@ -253,8 +306,8 @@ export default function LoansPage() {
               }}
             />
           )}
-        </>
+        </Stack>
       )}
-    </AppShell>
+    </>
   );
 }

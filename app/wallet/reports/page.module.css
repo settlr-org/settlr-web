@@ -1,0 +1,72 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  background: var(--st-warning-soft);
+  color: var(--st-warning);
+  font: var(--ui-meta);
+}
+.note a {
+  color: inherit;
+  font: var(--ui-meta-strong);
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+.transfers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  font: var(--ui-body);
+}
+.byAccount {
+  overflow-x: auto;
+}
+.byAccount table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--ui-meta);
+}
+.byAccount th,
+.byAccount td {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  text-align: right;
+  white-space: nowrap;
+  border-top: 1px solid var(--st-divider);
+}
+.byAccount thead th {
+  border-top: 0;
+  font: var(--ui-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-muted-strong);
+}
+.byAccount th:first-child {
+  text-align: left;
+}
+.byAccount th[scope="row"] {
+  font: var(--ui-meta-strong);
+}
+.byAccount th[scope="row"] small {
+  font: var(--ui-caption);
+  color: var(--ui-muted-strong);
+  margin-left: var(--ui-space-1);
+}
+.entriesFoot {
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-top: 1px solid var(--st-divider);
+}

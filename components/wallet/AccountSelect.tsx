@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Field, Select } from "../ui";
 import { apiFetch, readApiCache } from "../../lib/api";
 import { Account, Page, sortAccounts } from "../../lib/wallet";
 
@@ -30,6 +31,7 @@ export function AccountSelect({
   name,
   hint,
   currency,
+  optional,
 }: {
   label: string;
   value: string;
@@ -39,25 +41,27 @@ export function AccountSelect({
   hint?: string;
   /** Payment currency: accounts in other currencies are marked. */
   currency?: string;
+  optional?: boolean;
 }) {
   const options = accounts.filter((a) => !a.archived || a.id === value);
   return (
-    <label className="account-select">
-      {label}
-      <select
-        name={name}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">Not tracked in Wallet</option>
-        {options.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name} · {a.currency}
-            {currency && a.currency !== currency ? " (converted)" : ""}
-          </option>
-        ))}
-      </select>
-      {hint && <small className="field-hint">{hint}</small>}
-    </label>
+    <Field label={label} hint={hint} optional={optional}>
+      {(a) => (
+        <Select
+          {...a}
+          name={name}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">Not tracked in Wallet</option>
+          {options.map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              {acc.name} · {acc.currency}
+              {currency && acc.currency !== currency ? " (converted)" : ""}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
-import { Modal } from "../UI";
+import { Button, Field, FormActions, Input, Sheet, Stack } from "../ui";
 import { suggestColour } from "../../lib/wallet";
 import { errorText, walletWrite } from "./data";
 import { ColourPicker, IconPicker } from "./Pickers";
@@ -20,6 +20,7 @@ export function StyleModal({
   const [color, setColor] = useState(item.color || suggestColour(0));
   const [icon, setIcon] = useState(item.icon || "tag");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = String(
@@ -29,6 +30,7 @@ export function StyleModal({
       setError("Name is required.");
       return;
     }
+    setBusy(true);
     try {
       await walletWrite(
         `/api/v1/${kind === "tag" ? "tags" : "categories"}/${item.id}`,
@@ -38,34 +40,47 @@ export function StyleModal({
       await onSaved(name);
     } catch (cause) {
       setError(errorText(cause, `Could not save the ${kind}.`));
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Modal
+    <Sheet
       title={`Edit ${kind}`}
-      subtitle="Changes apply everywhere it is used."
+      description="Changes apply everywhere it is used."
       onClose={onClose}
     >
-      <form className="stack-form" onSubmit={submit}>
-        <label>
-          Name
-          <input
-            name="name"
-            defaultValue={item.name}
-            maxLength={kind === "tag" ? 50 : 100}
-            required
-            data-autofocus
+      <form onSubmit={submit}>
+        <Stack gap={4}>
+          <Field label="Name">
+            {(a) => (
+              <Input
+                {...a}
+                name="name"
+                defaultValue={item.name}
+                maxLength={kind === "tag" ? 50 : 100}
+                required
+                data-autofocus
+              />
+            )}
+          </Field>
+          <ColourPicker value={color} onChange={setColor} />
+          <IconPicker value={icon} color={color} onChange={setIcon} />
+          <FormActions
+            error={error}
+            primary={
+              <Button variant="primary" type="submit" loading={busy}>
+                Save
+              </Button>
+            }
+            secondary={
+              <Button type="button" onClick={onClose}>
+                Cancel
+              </Button>
+            }
           />
-        </label>
-        <ColourPicker value={color} onChange={setColor} />
-        <IconPicker value={icon} color={color} onChange={setIcon} />
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="button primary full">Save</button>
+        </Stack>
       </form>
-    </Modal>
+    </Sheet>
   );
 }

@@ -1,0 +1,66 @@
+/* Scales for the Settlr UI library. Colour comes from theme.generated.css
+   (--st-<token>, from theme/theme.json); fonts from app/layout.tsx. */
+:root {
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 24px;
+  --ui-space-6: 32px;
+  --ui-space-7: 48px;
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 22px;
+  --ui-radius-pill: 999px;
+  --ui-shadow: 0 14px 34px var(--st-shadow-color);
+  --ui-shadow-strong: 0 18px 44px var(--st-shadow-strong);
+  --ui-font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --ui-font-display: var(--font-fraunces), Georgia, serif;
+  --ui-font-data: var(--font-dm-mono), ui-monospace, monospace;
+  --ui-display: 500 32px/36px var(--ui-font-display);
+  --ui-title: 500 22px/28px var(--ui-font-display);
+  --ui-heading: 600 17px/24px var(--ui-font-sans);
+  --ui-body: 400 16px/24px var(--ui-font-sans);
+  --ui-meta: 400 14px/20px var(--ui-font-sans);
+  --ui-caption: 600 12px/16px var(--ui-font-sans);
+  /* Variants of the scale above: the landing headline and lede, the display
+     size on phones, and the emphasised weights a row title or label uses. */
+  --ui-display-hero: 500 clamp(34px, 2.5vw + 22px, 48px) / 1.1
+    var(--ui-font-display);
+  --ui-display-compact: 500 26px/30px var(--ui-font-display);
+  --ui-lede: 400 18px/28px var(--ui-font-sans);
+  --ui-body-strong: 600 16px/24px var(--ui-font-sans);
+  --ui-meta-strong: 600 14px/20px var(--ui-font-sans);
+  --ui-caption-regular: 400 12px/16px var(--ui-font-sans);
+  /* Amounts in the data face: --ui-data inherits the surrounding size. */
+  --ui-data: 400 1em/1.5 var(--ui-font-data);
+  --ui-data-caption: 400 12px/16px var(--ui-font-data);
+  --ui-data-meta: 400 14px/20px var(--ui-font-data);
+  --ui-data-heading: 500 18px/24px var(--ui-font-data);
+  --ui-data-title: 500 22px/28px var(--ui-font-data);
+  --ui-data-display: 500 clamp(24px, 1.6vw + 14px, 32px) / 1.15
+    var(--ui-font-data);
+  --ui-data-input: 400 22px/28px var(--ui-font-data);
+  /* Glyphs in icon tiles and seals, by tile size: 28, 36, 40 and 48–58px. */
+  --ui-glyph-sm: 400 14px/1 var(--ui-font-sans);
+  --ui-glyph: 400 16px/1 var(--ui-font-sans);
+  --ui-glyph-md: 400 18px/1 var(--ui-font-sans);
+  --ui-glyph-lg: 400 24px/1 var(--ui-font-sans);
+  /* Avatar initials: under 32px, 32–47px, 48px and up. */
+  --ui-initials-sm: 600 10px/1 var(--ui-font-sans);
+  --ui-initials: 600 12px/1 var(--ui-font-sans);
+  --ui-initials-lg: 600 20px/1 var(--ui-font-sans);
+  --ui-motion: 160ms;
+  --ui-motion-slow: 240ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-focus: 0 0 0 3px color-mix(in srgb, var(--st-primary) 45%, transparent);
+  --ui-control: 44px;
+  --ui-control-sm: 36px;
+  --ui-muted-strong: color-mix(in srgb, var(--st-muted) 80%, var(--st-ink));
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion: 0ms;
+    --ui-motion-slow: 0ms;
+  }
+}

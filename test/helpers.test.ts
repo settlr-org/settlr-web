@@ -5,7 +5,7 @@ import { nextRadioIndex } from "../lib/a11y";
 import { plural } from "../lib/format";
 import { amountScale } from "../lib/wallet";
 import { DeferredActions, withoutHeld } from "../lib/undo";
-import { matchesConfirmText } from "../components/UI";
+import { matchesConfirmText } from "../components/ui";
 
 describe("plural", () => {
   it("never says '1 results'", () => {

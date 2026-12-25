@@ -1,33 +1,55 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "../../components/HoverLink";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  BarChartOutlined,
-  DownloadOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
+  EllipsisOutlined,
   PlusOutlined,
-  TagOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { PageTitle } from "../../components/shell/AppShell";
 import { useSession } from "../../components/SessionProvider";
 import {
-  Empty,
+  Amount,
+  AmountInput,
+  Button,
+  Card,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Modal,
-  Panel,
-  PanelTitle,
-} from "../../components/UI";
+  Field,
+  FieldRow,
+  FormActions,
+  Grid,
+  IconButton,
+  InlineError,
+  Input,
+  List,
+  ListRow,
+  Menu,
+  PageHeader,
+  Progress,
+  Section,
+  Select,
+  Sheet,
+  Skeleton,
+  SkeletonRows,
+  Stack,
+  Stat,
+  Textarea,
+  useConfirm,
+  useLink,
+  useToast,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
 import { apiDownload, apiFetch } from "../../lib/api";
-import { Category, PersonalExpense, money, todayISO } from "../../lib/types";
+import { Category, PersonalExpense, todayISO } from "../../lib/types";
 import theme from "../../theme/theme.json";
-import { type LoadFailure, toLoadFailure } from "../../lib/errors";
 import { plural } from "../../lib/format";
 import { formatDate } from "../../lib/dates";
+import s from "./page.module.css";
+
 type Stats = {
   total: number;
   by_category:
@@ -35,61 +57,61 @@ type Stats = {
   by_month: { month: string; total: number }[];
 };
 type Budget = { month: string; amount: number; currency: string };
+
 export default function Personal() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [expenses, setExpenses] = useState<PersonalExpense[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [stats, setStats] = useState<Stats>();
-  const [budget, setBudget] = useState<Budget>();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const Link = useLink();
+  const { user } = useSession();
   const [show, setShow] = useState(false);
   const [editing, setEditing] = useState<PersonalExpense>();
-  const [deleting, setDeleting] = useState<PersonalExpense>();
-  const { user } = useSession();
-  // Budget follows the saved budget, else the user's default currency (was hard-coded NPR).
-  const budgetCurrency =
-    (budget?.amount ? budget.currency : undefined) ||
-    user?.default_currency ||
-    "NPR";
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
   const month = new Date().toISOString().slice(0, 7);
-  const openNewExpense = () => {
-    setEditing(undefined);
-    setShow(true);
-  };
-  const load = useCallback(async () => {
-    try {
-      setLoadFailure(null);
-      const [e, c, s, b] = await Promise.all([
+
+  const { data, loading, failure, reload } = usePageData(
+    async () => {
+      const [e, c, st, b] = await Promise.all([
         apiFetch<{ data: PersonalExpense[] }>("/api/v1/personal/expenses"),
         apiFetch<{ data: Category[] }>("/api/v1/categories"),
         apiFetch<Stats>("/api/v1/personal/stats"),
         apiFetch<Budget>(`/api/v1/personal/budget?month=${month}`),
       ]);
-      setExpenses(e.data);
-      setCategories(c.data);
-      setStats(s);
-      setBudget(b);
-    } catch (x) {
-      setLoadFailure(toLoadFailure(x, "Unable to load personal spending."));
-    } finally {
-      setLoading(false);
-    }
-  }, [month]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { expenses: e.data, categories: c.data, stats: st, budget: b };
+    },
+    [month],
+    "Unable to load personal spending.",
+  );
+  const expenses = data?.expenses ?? [];
+  const categories = data?.categories ?? [];
+  const stats = data?.stats;
+  const budget = data?.budget;
+  // Budget follows the saved budget, else the user's default currency (was hard-coded NPR).
+  const budgetCurrency =
+    (budget?.amount ? budget.currency : undefined) ||
+    user?.default_currency ||
+    "NPR";
+
+  const openNewExpense = () => {
+    setEditing(undefined);
+    setFormError("");
+    setShow(true);
+  };
   useEffect(() => {
     if (searchParams.get("new") !== "1") return;
     setEditing(undefined);
     setShow(true);
     router.replace("/personal");
   }, [router, searchParams]);
+
   const create = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
+    setBusy(true);
+    setFormError("");
     try {
       await apiFetch(
         editing
@@ -108,12 +130,19 @@ export default function Personal() {
         },
       );
       setShow(false);
+      toast({
+        message: editing
+          ? "Personal expense saved."
+          : "Personal expense added.",
+      });
       setEditing(undefined);
-      await load();
+      await reload();
     } catch (x) {
-      setError(
+      setFormError(
         x instanceof Error ? x.message : "Could not save personal expense.",
       );
+    } finally {
+      setBusy(false);
     }
   };
   const createCategory = async (e: FormEvent<HTMLFormElement>) => {
@@ -130,19 +159,26 @@ export default function Personal() {
         }),
       });
       form.reset();
-      await load();
+      toast({ message: "Category created." });
+      await reload();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not create category.");
     }
   };
-  const removeExpense = async () => {
-    if (!deleting) return;
+  const removeExpense = async (expense: PersonalExpense) => {
+    const ok = await confirm({
+      title: "Delete personal expense?",
+      description: `“${expense.description}” will be permanently removed from your private ledger.`,
+      confirmLabel: "Delete expense",
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await apiFetch(`/api/v1/personal/expenses/${deleting.id}`, {
+      await apiFetch(`/api/v1/personal/expenses/${expense.id}`, {
         method: "DELETE",
       });
-      setDeleting(undefined);
-      await load();
+      toast({ message: "Personal expense deleted." });
+      await reload();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not delete expense.");
     }
@@ -158,7 +194,8 @@ export default function Personal() {
           currency: budgetCurrency,
         }),
       });
-      await load();
+      toast({ message: "Budget updated." });
+      await reload();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not save budget.");
     }
@@ -174,77 +211,118 @@ export default function Personal() {
   const percent = budget?.amount
     ? Math.min(100, Math.round((spent / budget.amount) * 100))
     : 0;
+  const categoryName = (id?: string | null) =>
+    categories.find((c) => c.id === id)?.name;
+
   return (
-    <AppShell
-      title="Personal"
-      eyebrow="JUST FOR YOU"
-      description="Private spending, monthly budgets, and trends outside your groups."
-      actions={
-        <button
-          className="button primary"
-          onClick={() => {
-            openNewExpense();
-          }}
-        >
-          <PlusOutlined /> Add personal expense
-        </button>
-      }
-    >
-      {loading ? (
-        <Loading />
-      ) : loadFailure ? (
-        <LoadError
-          failure={loadFailure}
-          retry={load}
-          backHref="/wallet"
-          backLabel="Back to wallet"
-        />
-      ) : (
-        <>
-          {error && <ErrorState message={error} retry={load} />}
-          <div className="success-note moved-note" role="note">
-            Personal expenses now live in your{" "}
-            <Link href="/wallet">Wallet</Link> as expense transactions (on your
-            default account), and budgets with categories and accounts are in{" "}
-            <Link href="/wallet/budgets">Wallet → Budgets</Link>. This page
-            keeps the legacy monthly budget, stats and CSV export until Wallet
-            reports arrive.
-          </div>
-          <button
-            className="button primary mobile-personal-add"
+    <>
+      <PageTitle title="Personal" />
+      <PageHeader
+        eyebrow="Just for you"
+        title="Personal"
+        description="Private spending, monthly budgets, and trends outside your groups."
+        actions={
+          <Button
+            variant="primary"
+            icon={<PlusOutlined />}
             onClick={openNewExpense}
           >
-            <PlusOutlined /> Add personal expense
-          </button>
-          <section className="personal-summary">
-            <article>
-              <span>
-                <WalletOutlined />
-              </span>
-              <p>SPENT THIS MONTH</p>
-              <strong>{money(spent, budgetCurrency)}</strong>
-              <small>{plural(expenses.length, "expense")}</small>
-            </article>
-            <article>
-              <span>
-                <BarChartOutlined />
-              </span>
-              <p>MONTHLY BUDGET</p>
-              <strong>{money(budget?.amount ?? 0, budgetCurrency)}</strong>
-              <div className="progress">
-                <i style={{ width: `${percent}%` }} />
-              </div>
-              <small>{percent}% used</small>
-            </article>
-          </section>
-          <div className="dashboard-grid">
-            <Panel>
-              <PanelTitle
+            Add personal expense
+          </Button>
+        }
+      />
+
+      {loading ? (
+        <Stack gap={5}>
+          <Grid min="200px" gap={3}>
+            {[0, 1].map((i) => (
+              <Card key={i}>
+                <Stack gap={2}>
+                  <Skeleton width="50%" height={14} />
+                  <Skeleton width="70%" height={28} />
+                </Stack>
+              </Card>
+            ))}
+          </Grid>
+          <Card flush>
+            <SkeletonRows count={4} />
+          </Card>
+        </Stack>
+      ) : failure && !data ? (
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? reload : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/wallet", label: "Back to wallet" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : (
+        <Stack gap={5}>
+          {error && (
+            <InlineError message={error} onDismiss={() => setError("")} />
+          )}
+          <Card
+            tone="muted"
+            as="aside"
+            aria-label="Where personal spending lives now"
+          >
+            <p className={s.note}>
+              Personal expenses now live in your{" "}
+              <Link href="/wallet">Wallet</Link> as expense transactions (on
+              your default account), and budgets with categories and accounts
+              are in <Link href="/wallet/budgets">Wallet → Budgets</Link>. This
+              page keeps the legacy monthly budget, stats and CSV export until
+              Wallet reports arrive.
+            </p>
+          </Card>
+          <Grid min="200px" gap={3}>
+            <Card as="section" aria-label="Spent this month">
+              <Stat
+                icon={<WalletOutlined />}
+                label="Spent this month"
+                value={
+                  <Amount
+                    minor={spent}
+                    currency={budgetCurrency}
+                    size="title"
+                  />
+                }
+                hint={plural(expenses.length, "expense")}
+              />
+            </Card>
+            <Card as="section" aria-label="Monthly budget">
+              <Stat
+                label="Monthly budget"
+                value={
+                  <Amount
+                    minor={budget?.amount ?? 0}
+                    currency={budgetCurrency}
+                    size="title"
+                  />
+                }
+                hint={
+                  <Stack gap={1}>
+                    <Progress value={percent} label="Budget used" />
+                    <span>{percent}% used</span>
+                  </Stack>
+                }
+              />
+            </Card>
+          </Grid>
+          <div className={s.columns}>
+            <div className={s.column}>
+              <Section
                 title="Recent personal expenses"
-                meta={`${plural(expenses.length, "entry", "entries")}`}
+                meta={plural(expenses.length, "entry", "entries")}
                 action={
-                  <button
-                    className="text-button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<DownloadOutlined />}
                     onClick={() =>
                       void apiDownload(
                         "/api/v1/personal/export.csv",
@@ -252,190 +330,259 @@ export default function Personal() {
                       )
                     }
                   >
-                    <DownloadOutlined /> Export CSV
-                  </button>
+                    Export CSV
+                  </Button>
                 }
-              />
-              {expenses.map((e) => (
-                <article className="expense-line" key={e.id}>
-                  <span className="expense-category">
-                    <WalletOutlined />
-                  </span>
-                  <div>
-                    <h3>
-                      {e.description ||
-                        categories.find((c) => c.id === e.category_id)?.name ||
-                        "Untitled expense"}
-                    </h3>
-                    <p>
-                      {formatDate(e.expense_date)} ·{" "}
-                      {categories.find((c) => c.id === e.category_id)?.name ||
-                        "Uncategorized"}
-                    </p>
-                  </div>
-                  <strong>{money(e.amount, e.currency)}</strong>
-                  <button
-                    className="row-action"
-                    aria-label={`Edit ${e.description}`}
-                    onClick={() => {
-                      setEditing(e);
-                      setShow(true);
-                    }}
-                  >
-                    <EditOutlined />
-                  </button>
-                  <button
-                    className="row-action"
-                    aria-label={`Delete ${e.description}`}
-                    onClick={() => setDeleting(e)}
-                  >
-                    <DeleteOutlined />
-                  </button>
-                </article>
-              ))}
-              {!expenses.length && (
-                <Empty text="Track a private expense without adding it to a shared group." />
-              )}
-            </Panel>
-            <Panel>
-              <PanelTitle title="Budget" meta={month} />
-              <form className="budget-form" onSubmit={saveBudget}>
-                <label>
-                  Monthly limit
-                  <div className="amount-field">
-                    <span>{budgetCurrency}</span>
-                    <input
-                      name="budget"
-                      type="number"
-                      min="0"
-                      step=".01"
-                      defaultValue={(budget?.amount ?? 0) / 100}
+              >
+                <Card flush>
+                  {expenses.length ? (
+                    <List aria-label="Recent personal expenses">
+                      {expenses.map((e) => (
+                        <li key={e.id}>
+                          <ListRow
+                            leading={
+                              <span className={s.cover} aria-hidden>
+                                <WalletOutlined />
+                              </span>
+                            }
+                            title={
+                              e.description ||
+                              categoryName(e.category_id) ||
+                              "Untitled expense"
+                            }
+                            meta={`${formatDate(e.expense_date)} · ${categoryName(e.category_id) || "Uncategorized"}`}
+                            trailing={
+                              <Stack direction="row" gap={2} align="center">
+                                <Amount
+                                  minor={-Math.abs(e.amount)}
+                                  currency={e.currency}
+                                  tone="out"
+                                  sign="always"
+                                />
+                                <Menu
+                                  label={`Actions for ${e.description}`}
+                                  items={[
+                                    {
+                                      label: "Edit",
+                                      icon: <EditOutlined />,
+                                      onSelect: () => {
+                                        setEditing(e);
+                                        setFormError("");
+                                        setShow(true);
+                                      },
+                                    },
+                                    {
+                                      label: "Delete",
+                                      icon: <DeleteOutlined />,
+                                      danger: true,
+                                      onSelect: () => void removeExpense(e),
+                                    },
+                                  ]}
+                                  trigger={({ open: _open, ...props }) => (
+                                    <IconButton
+                                      label={`Edit ${e.description}`}
+                                      icon={<EllipsisOutlined />}
+                                      size="sm"
+                                      {...props}
+                                    />
+                                  )}
+                                />
+                              </Stack>
+                            }
+                          />
+                        </li>
+                      ))}
+                    </List>
+                  ) : (
+                    <EmptyState
+                      icon={<WalletOutlined />}
+                      title="No personal expenses"
+                      text="Track a private expense without adding it to a shared group."
+                      action={
+                        <Button
+                          variant="primary"
+                          icon={<PlusOutlined />}
+                          onClick={openNewExpense}
+                        >
+                          Add personal expense
+                        </Button>
+                      }
                     />
-                  </div>
-                </label>
-                <button className="button primary full">Update budget</button>
-              </form>
-              <hr className="panel-rule" />
-              <PanelTitle
+                  )}
+                </Card>
+              </Section>
+            </div>
+            <div className={s.column}>
+              <Section title="Budget" meta={month}>
+                <Card>
+                  <form onSubmit={saveBudget}>
+                    <Stack gap={4}>
+                      <Field label="Monthly limit">
+                        {(a) => (
+                          <AmountInput
+                            {...a}
+                            name="budget"
+                            currency={budgetCurrency}
+                            defaultValue={(budget?.amount ?? 0) / 100}
+                          />
+                        )}
+                      </Field>
+                      <FormActions
+                        primary={
+                          <Button variant="primary" type="submit">
+                            Update budget
+                          </Button>
+                        }
+                      />
+                    </Stack>
+                  </form>
+                </Card>
+              </Section>
+              <Section
                 title="Categories"
                 meta="Create a private spending label"
-                action={<TagOutlined />}
-              />
-              <form className="inline-form" onSubmit={createCategory}>
-                <input
-                  name="name"
-                  required
-                  placeholder="e.g. Subscriptions"
-                  aria-label="Category name"
-                />
-                <button className="button">Add</button>
-              </form>
-            </Panel>
+              >
+                <Card>
+                  <form onSubmit={createCategory}>
+                    <Stack gap={4}>
+                      <Field label="Category name">
+                        {(a) => (
+                          <Input
+                            {...a}
+                            name="name"
+                            required
+                            placeholder="e.g. Subscriptions"
+                          />
+                        )}
+                      </Field>
+                      <FormActions
+                        primary={
+                          <Button type="submit" icon={<PlusOutlined />}>
+                            Add category
+                          </Button>
+                        }
+                      />
+                    </Stack>
+                  </form>
+                </Card>
+              </Section>
+            </div>
           </div>
-        </>
+        </Stack>
       )}
+
       {show && (
-        <Modal
+        <Sheet
           title={editing ? "Edit personal expense" : "Add a personal expense"}
-          subtitle="Only you can see personal expenses."
+          description="Only you can see personal expenses."
           onClose={() => {
             setShow(false);
             setEditing(undefined);
           }}
         >
           <form onSubmit={create}>
-            <label>
-              Description
-              <input
-                name="description"
-                defaultValue={editing?.description}
-                required
+            <Stack gap={4}>
+              <Field label="Description">
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="description"
+                    defaultValue={editing?.description}
+                    required
+                    data-autofocus
+                  />
+                )}
+              </Field>
+              <FieldRow>
+                <Field label="Amount">
+                  {(a) => (
+                    <Input
+                      {...a}
+                      name="amount"
+                      type="number"
+                      min=".01"
+                      step=".01"
+                      required
+                      defaultValue={editing ? editing.amount / 100 : undefined}
+                    />
+                  )}
+                </Field>
+                <Field label="Currency">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      name="currency"
+                      defaultValue={
+                        editing?.currency || user?.default_currency || "NPR"
+                      }
+                    >
+                      <option>NPR</option>
+                      <option>USD</option>
+                      <option>EUR</option>
+                      <option>INR</option>
+                      <option>GBP</option>
+                      <option>AUD</option>
+                      <option>CAD</option>
+                    </Select>
+                  )}
+                </Field>
+              </FieldRow>
+              <FieldRow>
+                <Field label="Category">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      name="category_id"
+                      defaultValue={editing?.category_id || ""}
+                    >
+                      <option value="">Uncategorized</option>
+                      {categories.map((c) => (
+                        <option value={c.id} key={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Date">
+                  {(a) => (
+                    <Input
+                      {...a}
+                      name="expense_date"
+                      type="date"
+                      defaultValue={editing?.expense_date || todayISO()}
+                    />
+                  )}
+                </Field>
+              </FieldRow>
+              <Field label="Notes" optional>
+                {(a) => (
+                  <Textarea {...a} name="notes" defaultValue={editing?.notes} />
+                )}
+              </Field>
+              <FormActions
+                error={formError}
+                primary={
+                  <Button variant="primary" type="submit" loading={busy}>
+                    {editing ? "Save changes" : "Save personal expense"}
+                  </Button>
+                }
+                secondary={
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setShow(false);
+                      setEditing(undefined);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                }
               />
-            </label>
-            <div className="form-grid">
-              <label>
-                Amount
-                <input
-                  name="amount"
-                  type="number"
-                  min=".01"
-                  step=".01"
-                  required
-                  defaultValue={editing ? editing.amount / 100 : undefined}
-                />
-              </label>
-              <label>
-                Currency
-                <select
-                  name="currency"
-                  defaultValue={
-                    editing?.currency || user?.default_currency || "NPR"
-                  }
-                >
-                  <option>NPR</option>
-                  <option>USD</option>
-                  <option>EUR</option>
-                  <option>INR</option>
-                  <option>GBP</option>
-                  <option>AUD</option>
-                  <option>CAD</option>
-                </select>
-              </label>
-              <label>
-                Category
-                <select
-                  name="category_id"
-                  defaultValue={editing?.category_id || ""}
-                >
-                  <option value="">Uncategorized</option>
-                  {categories.map((c) => (
-                    <option value={c.id} key={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Date
-                <input
-                  name="expense_date"
-                  type="date"
-                  defaultValue={editing?.expense_date || todayISO()}
-                />
-              </label>
-            </div>
-            <label>
-              Notes
-              <textarea name="notes" defaultValue={editing?.notes} />
-            </label>
-            <button className="button primary full">
-              {editing ? "Save changes" : "Save personal expense"}
-            </button>
+            </Stack>
           </form>
-        </Modal>
+        </Sheet>
       )}
-      {deleting && (
-        <Modal
-          title="Delete personal expense?"
-          subtitle={`“${deleting.description}” will be permanently removed from your private ledger.`}
-          onClose={() => setDeleting(undefined)}
-        >
-          <div className="modal-actions">
-            <button
-              className="button full"
-              onClick={() => setDeleting(undefined)}
-            >
-              Keep expense
-            </button>
-            <button
-              className="button danger full"
-              onClick={() => void removeExpense()}
-            >
-              <DeleteOutlined /> Delete expense
-            </button>
-          </div>
-        </Modal>
-      )}
-    </AppShell>
+    </>
   );
 }

@@ -1,42 +1,66 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
-import { usePageData } from "../../components/usePageData";
-import Link from "../../components/HoverLink";
-import { useRouter, useSearchParams } from "next/navigation";
 import {
   AppstoreOutlined,
+  HeartOutlined,
   HomeOutlined,
   PlusOutlined,
-  RightOutlined,
   RocketOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
-import { AppShell } from "../../components/AppShell";
+import { useRouter, useSearchParams } from "next/navigation";
+import { type FormEvent, useEffect, useState } from "react";
+import { PageTitle } from "../../components/shell/AppShell";
 import {
-  Empty,
+  Amount,
+  Badge,
+  Button,
+  Card,
+  Chip,
+  ChipRow,
+  EmptyState,
   ErrorState,
-  Loading,
-  LoadError,
-  Modal,
-  Panel,
-  PanelTitle,
-} from "../../components/UI";
+  Field,
+  FieldRow,
+  FormActions,
+  IconTile,
+  Input,
+  List,
+  ListRow,
+  PageHeader,
+  Select,
+  Sheet,
+  SkeletonRows,
+  Stack,
+  Textarea,
+  useToast,
+} from "../../components/ui";
+import { usePageData } from "../../components/usePageData";
 import { apiFetch, readApiCache } from "../../lib/api";
-import { Balance, Group, money } from "../../lib/types";
 import { plural } from "../../lib/format";
+import { type Balance, type Group } from "../../lib/types";
+import { CURRENCIES } from "../../lib/wallet";
+import s from "./page.module.css";
+
+const types: { id: string; label: string; icon: typeof HomeOutlined }[] = [
+  { id: "TRIP", label: "Trip", icon: RocketOutlined },
+  { id: "HOME", label: "Home", icon: HomeOutlined },
+  { id: "COUPLE", label: "Couple", icon: HeartOutlined },
+  { id: "EVENT", label: "Event", icon: TeamOutlined },
+  { id: "OTHER", label: "Other", icon: AppstoreOutlined },
+];
+const typeOf = (id?: string) => types.find((t) => t.id === id) ?? types[4];
+
 export default function Groups() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const toast = useToast();
   const cachedGroups = readApiCache<{ data: Group[] }>("/api/v1/groups");
   const cachedBalance = readApiCache<Balance>("/api/v1/me/balances");
-  const [show, setShow] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState("ALL");
   const [error, setError] = useState("");
-  const {
-    data,
-    loading,
-    failure,
-    reload: load,
-  } = usePageData(
+  const [busy, setBusy] = useState(false);
+  const { data, loading, failure, reload } = usePageData(
     async () => {
       const [g, b] = await Promise.all([
         apiFetch<{ data: Group[] }>("/api/v1/groups"),
@@ -47,7 +71,6 @@ export default function Groups() {
     [],
     "Unable to load groups.",
     {
-      // Warm start: a hovered link already fetched both, so skip the skeleton.
       initial:
         cachedGroups && cachedBalance
           ? { groups: cachedGroups.data, balance: cachedBalance }
@@ -55,181 +78,256 @@ export default function Groups() {
     },
   );
   const groups = data?.groups ?? [];
-  const balance = data?.balance;
+  const shown =
+    filter === "ALL"
+      ? groups
+      : groups.filter((g) => (g.group_type || "OTHER") === filter);
+  const balanceOf = (id: string) =>
+    data?.balance?.data.find((x) => x.group_id === id)?.balance ?? 0;
+
   useEffect(() => {
-    if (searchParams.get("create") === "1") setShow(true);
+    if (searchParams.get("create") === "1") setCreating(true);
   }, [searchParams]);
-  const closeShow = () => {
-    setShow(false);
+  const closeCreate = () => {
+    setCreating(false);
+    setError("");
     if (searchParams.get("create") === "1") router.replace("/groups");
   };
-  const create = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
     try {
-      await apiFetch<{ id: string }>("/api/v1/groups", {
+      const created = await apiFetch<{ id: string }>("/api/v1/groups", {
         method: "POST",
         body: JSON.stringify({
-          name: data.get("name"),
-          description: data.get("description"),
-          currency: data.get("currency"),
-          group_type: data.get("group_type"),
-          information: data.get("information"),
+          name: form.get("name"),
+          description: form.get("description"),
+          currency: form.get("currency"),
+          group_type: form.get("group_type"),
+          information: form.get("information"),
         }),
       });
-      if (searchParams.get("create") === "1") router.replace("/groups");
-      setShow(false);
-      await load();
+      toast({ message: "Group created. Invite people next." });
+      closeCreate();
+      router.push(`/groups/${created.id}`);
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not create the group.");
+    } finally {
+      setBusy(false);
     }
   };
+
   return (
-    <AppShell
-      title="Groups"
-      eyebrow="SHARED LEDGERS"
-      description="A home for every trip, household, event, and friendship."
-      actions={
-        <button className="button primary" onClick={() => setShow(true)}>
-          <PlusOutlined /> New group
-        </button>
-      }
-    >
-      {loading ? (
-        <Loading />
-      ) : failure ? (
-        <LoadError
-          failure={failure}
-          retry={load}
-          backHref="/overview"
-          backLabel="Back to Home"
-        />
-      ) : (
-        <Panel>
-          <PanelTitle
-            title="Your groups"
-            meta={`${plural(groups.length, "active ledger")}`}
-            action={<span className="status-pill">Active</span>}
-          />
-          {error && <ErrorState message={error} retry={load} />}
-          <div className="groups-list">
-            {groups.map((g) => {
-              const b = balance?.data.find((x) => x.group_id === g.id);
-              const Icon =
-                g.group_type === "HOME"
-                  ? HomeOutlined
-                  : g.group_type === "TRIP"
-                    ? RocketOutlined
-                    : g.group_type === "COUPLE"
-                      ? TeamOutlined
-                      : AppstoreOutlined;
-              return (
-                <Link
-                  href={`/groups/${g.id}`}
-                  className="group-list-card"
-                  key={g.id}
+    <>
+      <PageTitle title="Groups" />
+      <PageHeader
+        title="Groups"
+        description={
+          loading
+            ? "Your shared ledgers"
+            : `${plural(groups.length, "shared ledger")}`
+        }
+        actions={
+          <Button
+            variant="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setCreating(true)}
+            data-testid="groups-create"
+          >
+            New group
+          </Button>
+        }
+      >
+        {groups.length > 3 && (
+          <ChipRow label="Filter by type" className={s.filters}>
+            <Chip selected={filter === "ALL"} onClick={() => setFilter("ALL")}>
+              All
+            </Chip>
+            {types
+              .filter((t) =>
+                groups.some((g) => (g.group_type || "OTHER") === t.id),
+              )
+              .map((t) => (
+                <Chip
+                  key={t.id}
+                  selected={filter === t.id}
+                  onClick={() => setFilter(t.id)}
                 >
-                  <span className="group-cover">
-                    <Icon />
-                  </span>
-                  <div>
-                    <p>
-                      {g.group_type || "GROUP"} · {g.currency}
-                    </p>
-                    <h2>{g.name}</h2>
-                    <span>
-                      {g.description || "A shared ledger for your group."}
-                    </span>
-                  </div>
-                  <div className="group-position">
-                    <small>
-                      {(b?.balance ?? 0) < 0
-                        ? "YOU OWE"
-                        : (b?.balance ?? 0) > 0
-                          ? "YOU ARE OWED"
-                          : "SETTLED"}
-                    </small>
-                    <strong className={(b?.balance ?? 0) < 0 ? "negative" : ""}>
-                      {money(Math.abs(b?.balance ?? 0), g.currency)}
-                    </strong>
-                  </div>
-                  <RightOutlined />
-                </Link>
+                  {t.label}
+                </Chip>
+              ))}
+          </ChipRow>
+        )}
+      </PageHeader>
+
+      {loading ? (
+        <Card flush>
+          <SkeletonRows count={4} />
+        </Card>
+      ) : failure ? (
+        <Card>
+          <ErrorState
+            message={failure.message}
+            retry={failure.kind === "retry" ? reload : undefined}
+            back={
+              failure.kind === "missing"
+                ? { href: "/overview", label: "Back to Home" }
+                : undefined
+            }
+          />
+        </Card>
+      ) : !groups.length ? (
+        <Card>
+          <EmptyState
+            icon={<TeamOutlined />}
+            title="No groups yet"
+            text="Create your first shared ledger, then invite people and add expenses."
+            action={
+              <Button
+                variant="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setCreating(true)}
+              >
+                Create a group
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <Card flush>
+          <List aria-label="Your groups">
+            {shown.map((g) => {
+              const type = typeOf(g.group_type);
+              const Icon = type.icon;
+              const balance = balanceOf(g.id);
+              return (
+                <li key={g.id}>
+                  <ListRow
+                    href={`/groups/${g.id}`}
+                    leading={<IconTile icon={<Icon />} />}
+                    title={g.name}
+                    meta={`${type.label} · ${g.currency}${g.description ? ` · ${g.description}` : ""}`}
+                    trailing={
+                      <>
+                        <Amount
+                          minor={balance}
+                          currency={g.currency}
+                          tone="auto"
+                          sign="always"
+                        />
+                        <Badge
+                          tone={
+                            balance > 0
+                              ? "positive"
+                              : balance < 0
+                                ? "negative"
+                                : "neutral"
+                          }
+                        >
+                          {balance > 0
+                            ? "You are owed"
+                            : balance < 0
+                              ? "You owe"
+                              : "Settled"}
+                        </Badge>
+                      </>
+                    }
+                  />
+                </li>
               );
             })}
-          </div>
-          {!groups.length && (
-            <Empty
-              icon={<TeamOutlined />}
-              title="No groups yet"
-              text="Create your first shared ledger, then invite people and add expenses."
-              action={
-                <button
-                  className="button primary"
-                  onClick={() => setShow(true)}
-                >
-                  <PlusOutlined /> Create a group
-                </button>
-              }
+          </List>
+          {!shown.length && (
+            <EmptyState
+              title={`No ${typeOf(filter).label.toLowerCase()} groups`}
+              text="Try another filter."
             />
           )}
-        </Panel>
+        </Card>
       )}
-      {show && (
-        <Modal
-          title="Create a new group"
-          subtitle="Choose a clear name and currency. You can invite people next."
-          onClose={closeShow}
+
+      {creating && (
+        <Sheet
+          title="New group"
+          description="Choose a clear name and currency. You can invite people next."
+          onClose={closeCreate}
         >
-          <form onSubmit={create}>
-            <label>
-              Group name
-              <input
-                name="name"
-                required
-                maxLength={100}
-                placeholder="Pokhara weekend"
+          <form onSubmit={create} id="create-group">
+            <Stack gap={4}>
+              <Field label="Group name">
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="name"
+                    required
+                    maxLength={100}
+                    placeholder="Pokhara weekend"
+                    data-autofocus
+                  />
+                )}
+              </Field>
+              <Field label="Description" optional>
+                {(a) => (
+                  <Input
+                    {...a}
+                    name="description"
+                    placeholder="What is this group for?"
+                  />
+                )}
+              </Field>
+              <FieldRow>
+                <Field label="Currency">
+                  {(a) => (
+                    <Select {...a} name="currency" defaultValue="NPR">
+                      {CURRENCIES.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Group type">
+                  {(a) => (
+                    <Select {...a} name="group_type" defaultValue="OTHER">
+                      {types.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              </FieldRow>
+              <Field
+                label="Group information"
+                optional
+                hint="House rules, payment details, or useful context"
+              >
+                {(a) => <Textarea {...a} name="information" />}
+              </Field>
+              <FormActions
+                error={error}
+                primary={
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    loading={busy}
+                    data-testid="group-submit"
+                  >
+                    Create group
+                  </Button>
+                }
+                secondary={
+                  <Button type="button" onClick={closeCreate}>
+                    Cancel
+                  </Button>
+                }
               />
-            </label>
-            <label>
-              Description
-              <input name="description" placeholder="What is this group for?" />
-            </label>
-            <div className="form-grid">
-              <label>
-                Currency
-                <select name="currency" defaultValue="NPR">
-                  <option>NPR</option>
-                  <option>USD</option>
-                  <option>EUR</option>
-                  <option>GBP</option>
-                  <option>INR</option>
-                  <option>AUD</option>
-                  <option>CAD</option>
-                </select>
-              </label>
-              <label>
-                Group type
-                <select name="group_type" defaultValue="OTHER">
-                  <option value="TRIP">Trip</option>
-                  <option value="HOME">Home</option>
-                  <option value="COUPLE">Couple</option>
-                  <option value="EVENT">Event</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </label>
-            </div>
-            <label>
-              Group information
-              <textarea
-                name="information"
-                placeholder="House rules, payment details, or useful context"
-              />
-            </label>
-            <button className="button primary full">Create group</button>
+            </Stack>
           </form>
-        </Modal>
+        </Sheet>
       )}
-    </AppShell>
+    </>
   );
 }
