@@ -91,6 +91,9 @@
   flex: 1;
   white-space: nowrap;
 }
+.railCtaLabel {
+  white-space: nowrap;
+}
 .navDot {
   width: 8px;
   height: 8px;
@@ -227,8 +230,14 @@
   }
   .brand span,
   .navLabel,
+  .railCtaLabel,
   .railDivider {
     display: none;
+  }
+  .railCta {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
   }
   .navItem {
     justify-content: center;
