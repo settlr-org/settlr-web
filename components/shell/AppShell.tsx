@@ -335,8 +335,10 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
             full
             icon={<PlusOutlined />}
             href="/overview?add=1"
+            className={s.railCta}
+            aria-label="Add"
           >
-            <span className={s.navLabel}>Add</span>
+            <span className={s.railCtaLabel}>Add</span>
           </Button>
         </aside>
         <div className={s.content}>
